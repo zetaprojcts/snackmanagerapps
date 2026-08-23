@@ -7,9 +7,14 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import React, { useEffect, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
+  Animated,
   Image,
   StyleSheet,
   View,
@@ -21,15 +26,15 @@ import {
   AuthProvider,
   useAuth,
 } from "../features/auth/AuthProvider";
-import { COLORS } from "../theme";
 
-// Pertahankan native splash Expo sampai font/aset awal siap.
 void SplashScreen.preventAutoHideAsync().catch(() => {
-  // Aman diabaikan jika splash sudah dikelola oleh runtime.
+  // Aman diabaikan jika native splash sudah dikelola oleh runtime.
 });
 
 const queryClient = new QueryClient();
+
 const CUSTOM_SPLASH_DURATION_MS = 3500;
+const SPLASH_BACKGROUND = "#0141F8";
 
 export const unstable_settings = {
   initialRouteName: "index",
@@ -43,7 +48,7 @@ function AppNavigator() {
       <View style={styles.loadingContainer}>
         <ActivityIndicator
           size="large"
-          color={COLORS.primary}
+          color="#FFFFFF"
         />
       </View>
     );
@@ -78,35 +83,76 @@ function AppNavigator() {
   );
 }
 
-function CustomLaunchSplash() {
+type CustomLaunchSplashProps = {
+  running: boolean;
+};
+
+function CustomLaunchSplash({
+  running,
+}: CustomLaunchSplashProps) {
   const insets = useSafeAreaInsets();
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!running) {
+      progress.setValue(0);
+      return;
+    }
+
+    progress.setValue(0);
+
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: CUSTOM_SPLASH_DURATION_MS,
+      useNativeDriver: false,
+    });
+
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
+  }, [progress, running]);
+
+  const progressWidth = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0%", "100%"],
+  });
 
   return (
     <View style={styles.customSplashContainer}>
-      <StatusBar style="light" />
-
       <Image
         source={require("../../assets/splash-screen.png")}
         resizeMode="cover"
-        style={styles.customSplashImage}
+        style={StyleSheet.absoluteFillObject}
       />
 
-      {/*
-        Bar putih di bagian bawah splash.
-        Tingginya mengikuti safe-area Android/iOS dan minimal 28 px.
-      */}
       <View
+        pointerEvents="none"
         style={[
-          styles.customSplashBottomBar,
-          { height: Math.max(insets.bottom, 28) },
+          styles.progressTrack,
+          {
+            bottom: Math.max(insets.bottom + 14, 24),
+          },
         ]}
-      />
+      >
+        <Animated.View
+          style={[
+            styles.progressFill,
+            {
+              width: progressWidth,
+            },
+          ]}
+        />
+      </View>
     </View>
   );
 }
 
 export default function RootLayout() {
   const [showCustomSplash, setShowCustomSplash] = useState(true);
+  const [customSplashRunning, setCustomSplashRunning] =
+    useState(false);
 
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular: require(
@@ -134,7 +180,6 @@ export default function RootLayout() {
     let cancelled = false;
 
     const startCustomSplash = async () => {
-      // Native/Expo splash selesai lebih dulu.
       try {
         await SplashScreen.hideAsync();
       } catch {
@@ -145,10 +190,14 @@ export default function RootLayout() {
         return;
       }
 
-      // Setelah native splash hilang, tampilkan splash custom selama 3.5 detik.
+      // Progress baru dimulai setelah native splash benar-benar dilepas,
+      // sehingga 3,5 detik dihitung dari custom splash yang terlihat.
+      setCustomSplashRunning(true);
+
       timer = setTimeout(() => {
         if (!cancelled) {
           setShowCustomSplash(false);
+          setCustomSplashRunning(false);
         }
       }, CUSTOM_SPLASH_DURATION_MS);
     };
@@ -157,13 +206,14 @@ export default function RootLayout() {
 
     return () => {
       cancelled = true;
+
       if (timer) {
         clearTimeout(timer);
       }
     };
   }, [appAssetsReady]);
 
-  // Native splash tetap tampil selama font belum siap.
+  // Native splash tetap menutup layar selama font awal belum siap.
   if (!appAssetsReady) {
     return null;
   }
@@ -173,9 +223,23 @@ export default function RootLayout() {
       <BottomSheetModalProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <StatusBar style={showCustomSplash ? "light" : "dark"} />
+            <StatusBar
+              style={showCustomSplash ? "light" : "dark"}
+              translucent={showCustomSplash}
+              backgroundColor={
+                showCustomSplash
+                  ? "transparent"
+                  : undefined
+              }
+            />
+
             <AppNavigator />
-            {showCustomSplash ? <CustomLaunchSplash /> : null}
+
+            {showCustomSplash ? (
+              <CustomLaunchSplash
+                running={customSplashRunning}
+              />
+            ) : null}
           </AuthProvider>
         </QueryClientProvider>
       </BottomSheetModalProvider>
@@ -186,22 +250,29 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: SPLASH_BACKGROUND,
   },
 
   customSplashContainer: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,
-    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+    backgroundColor: SPLASH_BACKGROUND,
   },
 
-  customSplashImage: {
-    flex: 1,
-    width: "100%",
+  progressTrack: {
+    position: "absolute",
+    alignSelf: "center",
+    width: "62%",
+    height: 4,
+    borderRadius: 999,
+    overflow: "hidden",
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+
+  progressFill: {
     height: "100%",
-  },
-
-  customSplashBottomBar: {
-    width: "100%",
+    borderRadius: 999,
     backgroundColor: "#FFFFFF",
   },
 
@@ -209,6 +280,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: SPLASH_BACKGROUND,
   },
 });
