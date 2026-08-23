@@ -97,6 +97,23 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
     is_active: true,
   });
 
+  const resetForm = () => {
+    setForm({
+      brand: "Samsung",
+      device_name: "",
+      phone_number: "",
+      email: "",
+      ewallet: "-",
+      is_active: true,
+    });
+  };
+
+  const handleClose = () => {
+    if (mutation.isPending) return;
+    resetForm();
+    onClose();
+  };
+
   const mutation = useMutation({
     mutationFn: addDevice,
 
@@ -107,15 +124,7 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
 
       Alert.alert("Sukses", "Perangkat berhasil ditambahkan");
 
-      setForm({
-        brand: "Samsung",
-        device_name: "",
-        phone_number: "",
-        email: "",
-        ewallet: "-",
-        is_active: true,
-      });
-
+      resetForm();
       onClose();
     },
 
@@ -130,14 +139,20 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
       return;
     }
 
+    const normalizedEmail = form.email.trim().toLowerCase();
+    if (normalizedEmail && !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      Alert.alert("Email tidak valid", "Periksa kembali alamat email perangkat.");
+      return;
+    }
+
     mutation.mutate({
-      brand: form.brand,
+      brand: form.brand.trim(),
 
-      device_name: form.device_name,
+      device_name: form.device_name.trim(),
 
-      phone_number: form.phone_number,
+      phone_number: form.phone_number.trim(),
 
-      email: form.email,
+      email: normalizedEmail,
 
       ewallet: form.ewallet === "-" ? null : form.ewallet,
 
@@ -172,7 +187,7 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustPan"
-      onClose={onClose}
+      onClose={handleClose}
       footerComponent={renderFooter}
       backdropComponent={(props) => (
         <BottomSheetBackdrop
@@ -200,7 +215,7 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
           <View style={styles.header}>
             <Text style={styles.title}>Tambah Perangkat</Text>
 
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
               <X size={20} color={COLORS.textMuted} />
             </TouchableOpacity>
           </View>
@@ -307,6 +322,9 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
             labelField="label"
             valueField="value"
             value={form.ewallet}
+            mode="modal"
+            maxHeight={320}
+            inverted={false}
             onChange={(item) =>
               setForm({
                 ...form,

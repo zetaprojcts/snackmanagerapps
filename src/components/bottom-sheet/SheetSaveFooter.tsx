@@ -17,6 +17,7 @@ import { COLORS, RADIUS } from "../../theme";
 type Props = BottomSheetFooterProps & {
   deleteLabel?: string;
   deletePending?: boolean;
+  disabled?: boolean;
   label: string;
   pending: boolean;
   onDelete?: () => void;
@@ -27,12 +28,14 @@ export default function SheetSaveFooter({
   animatedFooterPosition,
   deleteLabel,
   deletePending = false,
+  disabled = false,
   label,
   pending,
   onDelete,
   onPress,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const actionDisabled = disabled || pending || deletePending;
 
   return (
     <BottomSheetFooter
@@ -42,9 +45,9 @@ export default function SheetSaveFooter({
       <View style={styles.container}>
         {deleteLabel && onDelete ? (
           <TouchableOpacity
-            disabled={pending || deletePending}
+            disabled={actionDisabled}
             onPress={onDelete}
-            style={styles.deleteButton}
+            style={[styles.deleteButton, actionDisabled && styles.disabled]}
           >
             <Text style={styles.deleteLabel}>
               {deletePending ? "Menghapus..." : deleteLabel}
@@ -53,9 +56,9 @@ export default function SheetSaveFooter({
         ) : null}
         <TouchableOpacity
           activeOpacity={0.85}
-          disabled={pending || deletePending}
+          disabled={actionDisabled}
           onPress={onPress}
-          style={[styles.button, pending && styles.buttonPending]}
+          style={[styles.button, actionDisabled && styles.buttonPending]}
         >
           {pending ? (
             <ActivityIndicator color="#FFFFFF" size="small" />
@@ -97,7 +100,10 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   buttonPending: {
-    opacity: 0.7,
+    opacity: 0.55,
+  },
+  disabled: {
+    opacity: 0.55,
   },
   label: {
     color: "#FFFFFF",

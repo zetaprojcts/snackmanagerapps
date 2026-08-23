@@ -17,11 +17,14 @@ import {
   Text,
   TouchableOpacity,
   UIManager,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { PieChart } from "react-native-gifted-charts";
 import Animated, { FadeIn, FadeInDown, FadeInUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import EmptyState from "../../components/ui/EmptyState";
 import { BalanceScreenSkeleton } from "../../components/ui/Skeleton";
 import { useAuth } from "../../features/auth/AuthProvider";
 import { fetchBalanceSummary } from "../../features/balance/api";
@@ -35,22 +38,28 @@ if (Platform.OS === "android") {
 }
 
 type ActivityFilter = "all" | "income" | "payment";
+type SummaryPeriod = "this_month" | "last_month";
 
 type RecentActivity = {
   id: string;
   type: "income" | "payment";
   amount: number;
   trxDate: string;
-  sortTime: number;
+  createdAt: string;
   deviceName: string;
 };
 
 export default function BalanceScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const compactSummary = width < 390;
   const [activityFilter, setActivityFilter] =
     useState<ActivityFilter>("all");
   const [showActivityMenu, setShowActivityMenu] = useState(false);
+  const [summaryPeriod, setSummaryPeriod] =
+    useState<SummaryPeriod>("this_month");
   const today = formatLocalDate(new Date());
 
   const summaryQuery = useQuery({
@@ -61,13 +70,13 @@ export default function BalanceScreen() {
 
   const incomeQuery = useQuery({
     queryKey: ["tenant", user?.id, "income", "recent"],
-    queryFn: () => fetchIncomeHistory({ page: 0, pageSize: 10 }),
+    queryFn: () => fetchIncomeHistory({ cursor: null, pageSize: 10 }),
     enabled: Boolean(user),
   });
 
   const paymentQuery = useQuery({
     queryKey: ["tenant", user?.id, "payment", "recent"],
-    queryFn: () => fetchPaymentHistory({ page: 0, pageSize: 10 }),
+    queryFn: () => fetchPaymentHistory({ cursor: null, pageSize: 10 }),
     enabled: Boolean(user),
   });
 
@@ -76,20 +85,37 @@ export default function BalanceScreen() {
     totalGrossPayment: 0,
     totalAdminFee: 0,
     incomeThisMonth: 0,
-    expenseThisMonth: 0,
+    withdrawalThisMonth: 0,
     adminFeeThisMonth: 0,
+    incomeLastMonth: 0,
+    withdrawalLastMonth: 0,
+    adminFeeLastMonth: 0,
   };
   const netBalance = summary.totalIncome - summary.totalGrossPayment;
-  const monthlyVolume =
-    summary.incomeThisMonth +
-    summary.expenseThisMonth +
-    summary.adminFeeThisMonth;
+
+  const selectedSummary =
+    summaryPeriod === "this_month"
+      ? {
+          income: summary.incomeThisMonth,
+          withdrawal: summary.withdrawalThisMonth,
+          adminFee: summary.adminFeeThisMonth,
+        }
+      : {
+          income: summary.incomeLastMonth,
+          withdrawal: summary.withdrawalLastMonth,
+          adminFee: summary.adminFeeLastMonth,
+        };
+
+  const summaryVolume =
+    selectedSummary.income +
+    selectedSummary.withdrawal +
+    selectedSummary.adminFee;
   const pieData =
-    monthlyVolume > 0
+    summaryVolume > 0
       ? [
-          { value: summary.incomeThisMonth, color: COLORS.success },
-          { value: summary.expenseThisMonth, color: COLORS.warning },
-          { value: summary.adminFeeThisMonth, color: COLORS.danger },
+          { value: selectedSummary.income, color: COLORS.success },
+          { value: selectedSummary.withdrawal, color: COLORS.warning },
+          { value: selectedSummary.adminFee, color: COLORS.danger },
         ].filter((item) => item.value > 0)
       : [{ value: 1, color: COLORS.border }];
 
@@ -105,7 +131,7 @@ export default function BalanceScreen() {
           type: "income",
           amount: Number(item.amount),
           trxDate: item.trx_date,
-          sortTime: new Date(item.created_at || item.trx_date).getTime(),
+          createdAt: item.created_at || "",
           deviceName: device?.device_name ?? "Perangkat",
         };
       }) ?? [];
@@ -120,7 +146,7 @@ export default function BalanceScreen() {
           type: "payment",
           amount: Number(item.gross_amount),
           trxDate: item.trx_date,
-          sortTime: new Date(item.created_at || item.trx_date).getTime(),
+          createdAt: item.created_at || "",
           deviceName: device?.device_name ?? "Perangkat",
         };
       }) ?? [];
@@ -132,7 +158,13 @@ export default function BalanceScreen() {
           ? paymentActivities
           : [...incomeActivities, ...paymentActivities];
 
-    return activities.sort((a, b) => b.sortTime - a.sortTime).slice(0, 10);
+    return activities
+      .sort((a, b) => {
+        const dateOrder = b.trxDate.localeCompare(a.trxDate);
+        if (dateOrder !== 0) return dateOrder;
+        return b.createdAt.localeCompare(a.createdAt);
+      })
+      .slice(0, 10);
   }, [activityFilter, incomeQuery.data, paymentQuery.data]);
 
   const animateLayout = () => {
@@ -159,15 +191,34 @@ export default function BalanceScreen() {
     summaryQuery.isRefetching ||
     incomeQuery.isRefetching ||
     paymentQuery.isRefetching;
+  const isError =
+    summaryQuery.isError || incomeQuery.isError || paymentQuery.isError;
+  const queryError =
+    summaryQuery.error ?? incomeQuery.error ?? paymentQuery.error;
 
   return (
     <View style={styles.container}>
-      <Animated.View entering={FadeInDown} style={styles.header}>
+      <Animated.View
+        entering={FadeInDown}
+        style={[styles.header, { paddingTop: insets.top + 16 }]}
+      >
         <Text style={styles.pageTitle}>Dashboard Saldo</Text>
       </Animated.View>
 
       {isLoading ? (
         <BalanceScreenSkeleton />
+      ) : isError ? (
+        <EmptyState
+          style={styles.pageError}
+          title="Gagal Memuat Dashboard"
+          subtitle={
+            queryError instanceof Error
+              ? queryError.message
+              : "Data dashboard tidak dapat dimuat."
+          }
+          actionLabel="Coba Lagi"
+          onAction={() => void refresh()}
+        />
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -198,45 +249,78 @@ export default function BalanceScreen() {
             entering={FadeInUp.delay(130)}
             style={styles.summarySection}
           >
-            <Text style={styles.summaryTitle}>Ringkasan Bulan Ini</Text>
+            <Text style={styles.summaryTitle}>Ringkasan</Text>
+            <View style={styles.summaryTabs}>
+              <TouchableOpacity
+                accessibilityRole="tab"
+                accessibilityState={{ selected: summaryPeriod === "this_month" }}
+                onPress={() => setSummaryPeriod("this_month")}
+                style={[
+                  styles.summaryTab,
+                  summaryPeriod === "this_month" && styles.summaryTabActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.summaryTabText,
+                    summaryPeriod === "this_month" &&
+                      styles.summaryTabTextActive,
+                  ]}
+                >
+                  Bulan Ini
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="tab"
+                accessibilityState={{ selected: summaryPeriod === "last_month" }}
+                onPress={() => setSummaryPeriod("last_month")}
+                style={[
+                  styles.summaryTab,
+                  summaryPeriod === "last_month" && styles.summaryTabActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.summaryTabText,
+                    summaryPeriod === "last_month" &&
+                      styles.summaryTabTextActive,
+                  ]}
+                >
+                  Bulan Kemarin
+                </Text>
+              </TouchableOpacity>
+            </View>
             <View style={styles.summaryContent}>
-              <View style={styles.chartFrame}>
+              <View
+                style={[
+                  styles.chartFrame,
+                  compactSummary && styles.chartFrameCompact,
+                ]}
+              >
                 <PieChart
                   data={pieData}
                   donut
-                  radius={74}
-                  innerRadius={47}
+                  radius={compactSummary ? 60 : 74}
+                  innerRadius={compactSummary ? 38 : 47}
                   strokeWidth={2}
                   strokeColor="#FFFFFF"
-                  centerLabelComponent={() => (
-                    <View style={styles.chartCenter}>
-                      <Text style={styles.chartCenterLabel}>Total</Text>
-                      <Text
-                        style={styles.chartCenterValue}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                      >
-                        Rp {monthlyVolume.toLocaleString("id-ID")}
-                      </Text>
-                    </View>
-                  )}
                 />
               </View>
               <View style={styles.legend}>
                 <LegendItem
                   color={COLORS.success}
                   label="Pendapatan"
-                  value={summary.incomeThisMonth}
+                  value={selectedSummary.income}
                 />
                 <LegendItem
                   color={COLORS.warning}
-                  label="Pengeluaran"
-                  value={summary.expenseThisMonth}
+                  label="Penarikan"
+                  value={selectedSummary.withdrawal}
                 />
                 <LegendItem
                   color={COLORS.danger}
                   label="Biaya Admin"
-                  value={summary.adminFeeThisMonth}
+                  value={selectedSummary.adminFee}
                 />
               </View>
             </View>
@@ -335,17 +419,23 @@ export default function BalanceScreen() {
                         {item.deviceName}
                       </Text>
                       <Text style={styles.activityDate}>
-                        {new Date(item.trxDate).toLocaleDateString("id-ID", {
+                        {new Date(`${item.trxDate}T00:00:00`).toLocaleDateString("id-ID", {
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
                         })}
+                        {item.createdAt
+                          ? ` • ${new Date(item.createdAt).toLocaleTimeString("id-ID", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}`
+                          : ""}
                       </Text>
                     </View>
                     <Text
                       style={[
                         styles.activityAmount,
-                        { color: isIncome ? COLORS.success : COLORS.warning },
+                        { color: isIncome ? COLORS.successText : COLORS.warningText },
                       ]}
                       numberOfLines={1}
                     >
@@ -406,8 +496,8 @@ function FilterOption({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+  pageError: { marginHorizontal: 20, marginTop: 24 },
   header: {
-    paddingTop: 60,
     paddingHorizontal: 20,
     marginBottom: 16,
   },
@@ -456,6 +546,29 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
   },
+  summaryTabs: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 18,
+    padding: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.background,
+  },
+  summaryTab: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.full,
+  },
+  summaryTabActive: { backgroundColor: COLORS.primary },
+  summaryTabText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  summaryTabTextActive: { color: "#FFFFFF", fontWeight: "700" },
   summaryContent: {
     flexDirection: "row",
     alignItems: "center",

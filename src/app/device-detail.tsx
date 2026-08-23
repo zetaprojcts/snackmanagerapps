@@ -10,6 +10,7 @@ import {
 } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
 import {
+  Alert,
   Image,
   LayoutAnimation,
   Modal,
@@ -27,12 +28,14 @@ import Animated, {
   FadeInDown,
   FadeInUp,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EmptyState from "../components/ui/EmptyState";
 import AppDatePickerModal from "../components/ui/AppDatePickerModal";
 import { DeviceDetailSkeleton } from "../components/ui/Skeleton";
 import { useAuth } from "../features/auth/AuthProvider";
 import { getDeviceDetail } from "../features/devices/api";
+import { formatLocalDate } from "../features/transactions/history";
 import { COLORS, RADIUS, SHADOW } from "../theme";
 
 if (Platform.OS === "android") {
@@ -54,31 +57,99 @@ const DEFAULT_IMAGE = require("../../assets/devices/default.png");
 const AnimatedTouchableOpacity =
   Animated.createAnimatedComponent(TouchableOpacity);
 
+type DevicePeriodFilter = "7days" | "this_month" | "last_month" | "custom";
+
+const getPeriodRange = (
+  filter: DevicePeriodFilter,
+  customStartDate: Date,
+  customEndDate: Date,
+  now = new Date(),
+) => {
+  if (filter === "7days") {
+    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const start = new Date(end);
+    start.setDate(end.getDate() - 6);
+    return { start, end };
+  }
+
+  if (filter === "this_month") {
+    return {
+      start: new Date(now.getFullYear(), now.getMonth(), 1),
+      end: new Date(now.getFullYear(), now.getMonth() + 1, 0),
+    };
+  }
+
+  if (filter === "last_month") {
+    return {
+      start: new Date(now.getFullYear(), now.getMonth() - 1, 1),
+      end: new Date(now.getFullYear(), now.getMonth(), 0),
+    };
+  }
+
+  const startCandidate = new Date(
+    customStartDate.getFullYear(),
+    customStartDate.getMonth(),
+    customStartDate.getDate(),
+  );
+  const endCandidate = new Date(
+    customEndDate.getFullYear(),
+    customEndDate.getMonth(),
+    customEndDate.getDate(),
+  );
+
+  return startCandidate <= endCandidate
+    ? { start: startCandidate, end: endCandidate }
+    : { start: endCandidate, end: startCandidate };
+};
+
 export default function DeviceDetail() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+
+    router.replace("/(tabs)/devices");
+  };
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [metricTab, setMetricTab] = useState<"income" | "payment">("income");
-  const [periodFilter, setPeriodFilter] = useState<
-    "7days" | "this_month" | "last_month" | "custom"
-  >("7days");
+  const [periodFilter, setPeriodFilter] = useState<DevicePeriodFilter>("7days");
   const [showCustomDateModal, setShowCustomDateModal] = useState(false);
   const [customStartDate, setCustomStartDate] = useState<Date>(new Date());
   const [customEndDate, setCustomEndDate] = useState<Date>(new Date());
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["tenant", user?.id, "device-detail", id],
-    queryFn: () => getDeviceDetail(id as string),
+  const periodRange = useMemo(
+    () => getPeriodRange(periodFilter, customStartDate, customEndDate),
+    [periodFilter, customStartDate, customEndDate],
+  );
+  const periodStart = formatLocalDate(periodRange.start);
+  const periodEnd = formatLocalDate(periodRange.end);
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: [
+      "tenant",
+      user?.id,
+      "device-detail",
+      id,
+      periodStart,
+      periodEnd,
+    ],
+    queryFn: () => getDeviceDetail(id as string, periodStart, periodEnd),
     enabled: Boolean(user && id),
   });
 
   const device = data?.device;
-  const incomes = useMemo(() => data?.incomes ?? [], [data?.incomes]);
-  const payments = useMemo(() => data?.payments ?? [], [data?.payments]);
+  const dailyTotals = useMemo(
+    () => data?.dailyTotals ?? [],
+    [data?.dailyTotals],
+  );
   const totalIncome = data?.totalIncome ?? 0;
   const totalPayment = data?.totalPayment ?? 0;
   const balance = data?.balance ?? 0;
@@ -88,111 +159,172 @@ export default function DeviceDetail() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
   };
 
-  const getDatesArray = () => {
-    const dates = [];
-    const now = new Date();
-    if (periodFilter === "7days") {
-      const dayOfWeek = now.getDay();
-      const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-      const startOfWeek = new Date(now);
-      startOfWeek.setDate(now.getDate() + diffToMonday);
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(startOfWeek);
-        d.setDate(startOfWeek.getDate() + i);
-        dates.push(d);
-      }
-    } else if (periodFilter === "this_month") {
-      const year = now.getFullYear();
-      const month = now.getMonth();
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-      for (let i = 1; i <= daysInMonth; i++)
-        dates.push(new Date(year, month, i));
-    } else if (periodFilter === "last_month") {
-      const year = now.getFullYear();
-      const month = now.getMonth() - 1;
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
-      for (let i = 1; i <= daysInMonth; i++)
-        dates.push(new Date(year, month, i));
-    } else if (periodFilter === "custom" && customStartDate && customEndDate) {
-      const start = new Date(customStartDate);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(customEndDate);
-      end.setHours(0, 0, 0, 0);
-      let current = new Date(start);
-      while (current <= end) {
-        dates.push(new Date(current));
-        current.setDate(current.getDate() + 1);
-      }
-    }
-    return dates;
+  const rangeDays = useMemo(
+    () =>
+      Math.floor(
+        (periodRange.end.getTime() - periodRange.start.getTime()) /
+          (24 * 60 * 60 * 1000),
+      ) + 1,
+    [periodRange.end, periodRange.start],
+  );
+
+  const chartGranularity: "day" | "week" | "month" =
+    rangeDays <= 31 ? "day" : rangeDays <= 120 ? "week" : "month";
+
+  const parseLocalDate = (value: string) => {
+    const [year, month, day] = value.split("-").map(Number);
+    return new Date(year, month - 1, day);
   };
 
-  const chartSourceRaw = metricTab === "income" ? incomes : payments;
-  const datesArray = getDatesArray();
-  const currentBarWidth = periodFilter === "7days" ? 22 : 16;
+  const chartBuckets = useMemo(() => {
+    const result: {
+      start: Date;
+      end: Date;
+      label: string;
+      income: number;
+      payment: number;
+    }[] = [];
 
-  const chartData = datesArray.map((date, index) => {
-    const dateString = date.toLocaleDateString("en-CA");
-    const itemsForDate = chartSourceRaw.filter((item: any) => {
-      if (!item?.trx_date) return false;
-      const itemDate = new Date(item.trx_date).toLocaleDateString("en-CA");
-      return itemDate === dateString;
-    });
+    const addBucket = (start: Date, end: Date, label: string) => {
+      let income = 0;
+      let payment = 0;
 
-    const totalValue = itemsForDate.reduce((sum: number, item: any) => {
-      return (
-        sum + Number(metricTab === "income" ? item.amount : item.gross_amount)
+      for (const item of dailyTotals) {
+        const itemDate = parseLocalDate(item.trx_date);
+        if (itemDate >= start && itemDate <= end) {
+          income += Number(item.income_amount || 0);
+          payment += Number(item.payment_amount || 0);
+        }
+      }
+
+      result.push({ start, end, label, income, payment });
+    };
+
+    if (chartGranularity === "day") {
+      const current = new Date(periodRange.start);
+      while (current <= periodRange.end) {
+        const date = new Date(current);
+        let label = date.getDate().toString();
+
+        if (periodFilter === "7days" || rangeDays <= 7) {
+          label = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"][
+            date.getDay()
+          ];
+        } else if (periodFilter === "custom") {
+          label = date.toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "short",
+          });
+        }
+
+        addBucket(date, date, label);
+        current.setDate(current.getDate() + 1);
+      }
+      return result;
+    }
+
+    if (chartGranularity === "week") {
+      let current = new Date(periodRange.start);
+      while (current <= periodRange.end) {
+        const bucketStart = new Date(current);
+        const bucketEnd = new Date(current);
+        bucketEnd.setDate(bucketEnd.getDate() + 6);
+        if (bucketEnd > periodRange.end) {
+          bucketEnd.setTime(periodRange.end.getTime());
+        }
+
+        const startLabel = bucketStart.toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+        });
+        const endLabel = bucketEnd.toLocaleDateString("id-ID", {
+          day: "numeric",
+          month: "short",
+        });
+        addBucket(bucketStart, bucketEnd, `${startLabel}–${endLabel}`);
+        current = new Date(bucketEnd);
+        current.setDate(current.getDate() + 1);
+      }
+      return result;
+    }
+
+    let monthCursor = new Date(
+      periodRange.start.getFullYear(),
+      periodRange.start.getMonth(),
+      1,
+    );
+    while (monthCursor <= periodRange.end) {
+      const bucketStart = new Date(
+        monthCursor.getFullYear(),
+        monthCursor.getMonth(),
+        monthCursor.getMonth() === periodRange.start.getMonth() &&
+        monthCursor.getFullYear() === periodRange.start.getFullYear()
+          ? periodRange.start.getDate()
+          : 1,
       );
-    }, 0);
+      const naturalEnd = new Date(
+        monthCursor.getFullYear(),
+        monthCursor.getMonth() + 1,
+        0,
+      );
+      const bucketEnd = naturalEnd > periodRange.end
+        ? new Date(periodRange.end)
+        : naturalEnd;
+      const label = monthCursor.toLocaleDateString("id-ID", {
+        month: "short",
+        ...(periodRange.start.getFullYear() !== periodRange.end.getFullYear()
+          ? { year: "2-digit" as const }
+          : {}),
+      });
+      addBucket(bucketStart, bucketEnd, label);
+      monthCursor = new Date(
+        monthCursor.getFullYear(),
+        monthCursor.getMonth() + 1,
+        1,
+      );
+    }
 
-    let label = date.getDate().toString();
-    if (periodFilter === "7days")
-      label = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"][index];
-    else if (periodFilter === "custom" && datesArray.length <= 7)
-      label = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"][date.getDay()];
+    return result;
+  }, [
+    chartGranularity,
+    dailyTotals,
+    periodFilter,
+    periodRange.end,
+    periodRange.start,
+    rangeDays,
+  ]);
 
-    const isSelected = selectedIndex === index;
-    const activeColor =
-      metricTab === "income" ? COLORS.primary : COLORS.warning;
+  const currentBarWidth = chartGranularity === "day" && rangeDays <= 7 ? 22 : 16;
+  const chartSpacing = chartGranularity === "day" && rangeDays <= 7 ? 20 : 14;
 
+  // Gifted Charts renders the tooltip inside the chart's own horizontal bounds.
+  // Give the first/last bars a real horizontal gutter, then nudge only the
+  // first tooltip inward. The final bar is handled by
+  // leftShiftForLastIndexTooltip on <BarChart />.
+  const tooltipEdgeGutter = 58;
+  const tooltipEdgeShift = 34;
+
+  const chartData = chartBuckets.map((bucket, index) => {
+    const totalValue = metricTab === "income" ? bucket.income : bucket.payment;
     return {
       value: totalValue,
-      label: label,
-      frontColor: totalValue === 0 ? "#E2E8F0" : activeColor,
-      topLabelComponent: () => {
-        if (!isSelected || totalValue === 0) return null;
-        return (
-          <View
-            style={{
-              width: currentBarWidth,
-              alignItems: "center",
-              overflow: "visible",
-            }}
-          >
-            <View
-              style={{
-                position: "absolute",
-                bottom: 4,
-                width: 150,
-                alignItems: "center",
-                zIndex: 999,
-              }}
-            >
-              <Animated.View
-                entering={FadeIn.duration(200)}
-                style={styles.floatingTooltip}
-              >
-                <Text style={styles.floatingTooltipText} numberOfLines={1}>
-                  Rp {totalValue.toLocaleString("id-ID")}
-                </Text>
-              </Animated.View>
-            </View>
-          </View>
-        );
-      },
-      opacity: selectedIndex === null || isSelected ? 1 : 0.4,
+      label: bucket.label,
+      frontColor:
+        totalValue === 0
+          ? "#E2E8F0"
+          : metricTab === "income"
+            ? COLORS.primary
+            : COLORS.warning,
+      // Positive values shift tooltips left; a negative value shifts right.
+      // Only the first bar needs the rightward correction.
+      leftShiftForTooltip: index === 0 ? -tooltipEdgeShift : undefined,
     };
   });
+
+  const chartWidth = Math.max(
+    285,
+    chartData.length * (currentBarWidth + chartSpacing) + tooltipEdgeGutter * 2,
+  );
 
   const maxDataValue = chartData.reduce(
     (max, item) => Math.max(max, item.value),
@@ -218,28 +350,13 @@ export default function DeviceDetail() {
     (yAxisStep * 5).toLocaleString("id-ID"),
   ];
 
-  const activities = useMemo(() => {
-    const list =
-      metricTab === "income"
-        ? incomes.map((i: any) => ({
-            id: i.id,
-            type: "income",
-            amount: Number(i.amount),
-            trx_date: i.trx_date,
-          }))
-        : payments.map((p: any) => ({
-            id: p.id,
-            type: "payment",
-            amount: Number(p.gross_amount),
-            trx_date: p.trx_date,
-          }));
-    return list
-      .sort(
-        (a, b) =>
-          new Date(b.trx_date).getTime() - new Date(a.trx_date).getTime(),
-      )
-      .slice(0, 10);
-  }, [incomes, payments, metricTab]);
+  const activities = useMemo(
+    () =>
+      (data?.activities ?? [])
+        .filter((item) => item.type === metricTab)
+        .slice(0, 10),
+    [data?.activities, metricTab],
+  );
 
   const formatDateDisplay = (date: Date) =>
     date.toLocaleDateString("id-ID", {
@@ -249,15 +366,31 @@ export default function DeviceDetail() {
     });
   if (isLoading)
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <ScrollView showsVerticalScrollIndicator={false}>
           <DeviceDetailSkeleton />
         </ScrollView>
       </View>
     );
+  if (isError)
+    return (
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+        <EmptyState
+          title="Gagal Memuat Detail"
+          subtitle={
+            error instanceof Error
+              ? error.message
+              : "Terjadi kesalahan saat mengambil data perangkat."
+          }
+          actionLabel="Coba Lagi"
+          onAction={() => void refetch()}
+        />
+      </View>
+    );
+
   if (!device)
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <EmptyState
           title="Device Tidak Ditemukan"
           subtitle="Data perangkat tidak tersedia"
@@ -268,11 +401,34 @@ export default function DeviceDetail() {
   const isIncomeActive = metricTab === "income";
   const isPaymentActive = metricTab === "payment";
 
+  const periodLabel =
+    periodFilter === "7days"
+      ? "7 Hari Terakhir"
+      : periodFilter === "this_month"
+        ? `Bulan Ini · ${periodRange.start.toLocaleDateString("id-ID", {
+            month: "long",
+            year: "numeric",
+          })}`
+        : periodFilter === "last_month"
+          ? `Bulan Lalu · ${periodRange.start.toLocaleDateString("id-ID", {
+              month: "long",
+              year: "numeric",
+            })}`
+          : `${periodRange.start.toLocaleDateString("id-ID", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })} – ${periodRange.end.toLocaleDateString("id-ID", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}`;
+
   return (
     <>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <Animated.View entering={FadeInDown} style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={handleBack}>
             <ChevronLeft size={24} color={COLORS.text} />
           </TouchableOpacity>
           <Text style={styles.title}>Detail Perangkat</Text>
@@ -341,6 +497,8 @@ export default function DeviceDetail() {
             </Text>
           </Animated.View>
 
+          <Text style={styles.periodContext}>Ringkasan · {periodLabel}</Text>
+
           <Animated.View
             entering={FadeInUp.delay(150)}
             style={styles.summaryRow}
@@ -354,7 +512,7 @@ export default function DeviceDetail() {
               onPress={() => {
                 animateLayout();
                 setMetricTab("income");
-                setSelectedIndex(null);
+
               }}
             >
               <Text
@@ -383,7 +541,7 @@ export default function DeviceDetail() {
               onPress={() => {
                 animateLayout();
                 setMetricTab("payment");
-                setSelectedIndex(null);
+
               }}
             >
               <Text
@@ -430,7 +588,7 @@ export default function DeviceDetail() {
                     animateLayout();
                     if (item.isCustom) setShowCustomDateModal(true);
                     else setPeriodFilter(item.id as any);
-                    setSelectedIndex(null);
+
                   }}
                 >
                   {item.isCustom && (
@@ -455,36 +613,57 @@ export default function DeviceDetail() {
             </ScrollView>
 
             <View style={styles.chartContainer}>
-              <BarChart
-                key={`chart-${metricTab}-${periodFilter}-${chartData.length}`}
-                data={chartData}
-                height={160}
-                barWidth={currentBarWidth}
-                spacing={periodFilter === "7days" ? 20 : 12}
-                initialSpacing={15}
-                endSpacing={10}
-                noOfSections={5}
-                maxValue={chartMaxValue}
-                yAxisLabelTexts={yAxisLabelTexts}
-                yAxisLabelWidth={45}
-                yAxisThickness={0}
-                xAxisThickness={1}
-                rulesLength={285}
-                xAxisLength={285}
-                xAxisColor="#E2E8F0"
-                isAnimated
-                animationDuration={800}
-                xAxisLabelTextStyle={{
-                  color: COLORS.textMuted,
-                  fontSize: 10,
-                  textAlign: "center",
-                }}
-                yAxisTextStyle={{ color: COLORS.textMuted, fontSize: 11 }}
-                onPress={(item: any, index: number) => {
-                  animateLayout();
-                  setSelectedIndex(selectedIndex === index ? null : index);
-                }}
-              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chartScrollContent}
+              >
+                <BarChart
+                  key={`chart-${metricTab}-${periodFilter}-${chartGranularity}-${chartData.length}`}
+                  data={chartData}
+                  width={chartWidth}
+                  height={160}
+                  barWidth={currentBarWidth}
+                  spacing={chartSpacing}
+                  initialSpacing={tooltipEdgeGutter}
+                  endSpacing={tooltipEdgeGutter}
+                  noOfSections={5}
+                  maxValue={chartMaxValue}
+                  yAxisExtraHeight={20}
+                  yAxisLabelTexts={yAxisLabelTexts}
+                  yAxisLabelWidth={45}
+                  yAxisThickness={0}
+                  xAxisThickness={1}
+                  rulesLength={chartWidth}
+                  xAxisLength={chartWidth}
+                  xAxisColor="#E2E8F0"
+                  isAnimated
+                  animationDuration={650}
+                  autoCenterTooltip
+                  leftShiftForLastIndexTooltip={tooltipEdgeShift}
+                  renderTooltip={(item: any) => {
+                    const value = Number(item?.value ?? 0);
+                    if (value <= 0) return null;
+
+                    return (
+                      <Animated.View
+                        entering={FadeIn.duration(160)}
+                        style={styles.floatingTooltip}
+                      >
+                        <Text style={styles.floatingTooltipText} numberOfLines={1}>
+                          Rp {value.toLocaleString("id-ID")}
+                        </Text>
+                      </Animated.View>
+                    );
+                  }}
+                  xAxisLabelTextStyle={{
+                    color: COLORS.textMuted,
+                    fontSize: 10,
+                    textAlign: "center",
+                  }}
+                  yAxisTextStyle={{ color: COLORS.textMuted, fontSize: 11 }}
+                />
+              </ScrollView>
             </View>
           </Animated.View>
 
@@ -539,8 +718,8 @@ export default function DeviceDetail() {
                         {
                           color:
                             item.type === "income"
-                              ? COLORS.success
-                              : COLORS.warning,
+                              ? COLORS.successText
+                              : COLORS.warningText,
                         },
                       ]}
                     >
@@ -555,7 +734,12 @@ export default function DeviceDetail() {
           </Animated.View>
         </ScrollView>
       </View>
-      <Modal visible={showCustomDateModal} transparent animationType="fade">
+      <Modal
+        visible={showCustomDateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCustomDateModal(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Pilih Rentang Tanggal</Text>
@@ -587,7 +771,29 @@ export default function DeviceDetail() {
               <TouchableOpacity
                 style={styles.modalBtnSave}
                 onPress={() => {
+                  const range = getPeriodRange(
+                    "custom",
+                    customStartDate,
+                    customEndDate,
+                  );
+                  const rangeDays =
+                    Math.floor(
+                      (range.end.getTime() - range.start.getTime()) /
+                        (24 * 60 * 60 * 1000),
+                    ) + 1;
+
+                  if (rangeDays > 366) {
+                    Alert.alert(
+                      "Rentang terlalu panjang",
+                      "Pilih rentang maksimal 366 hari agar grafik tetap ringan.",
+                    );
+                    return;
+                  }
+
+                  setCustomStartDate(range.start);
+                  setCustomEndDate(range.end);
                   setPeriodFilter("custom");
+
                   setShowCustomDateModal(false);
                 }}
               >
@@ -625,7 +831,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: 55,
   },
   header: {
     flexDirection: "row",
@@ -716,6 +921,13 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginTop: 6,
   },
+  periodContext: {
+    marginHorizontal: 20,
+    marginTop: 18,
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   summaryRow: {
     flexDirection: "row",
     marginHorizontal: 20,
@@ -785,17 +997,25 @@ const styles = StyleSheet.create({
   chartContainer: {
     backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.card,
-    paddingLeft: 20,
-    paddingRight: 20,
+    paddingLeft: 12,
+    paddingRight: 12,
     paddingBottom: 20,
-    paddingTop: 40,
+    paddingTop: 18,
     marginHorizontal: 20,
     ...SHADOW.card,
   },
+  chartScrollContent: {
+    // Keep a small buffer for the native BarChart tooltip without
+    // creating a large empty area above the graph.
+    paddingTop: 18,
+    paddingRight: 12,
+  },
   floatingTooltip: {
+    minWidth: 82,
+    maxWidth: 118,
     backgroundColor: "#FFFFFF",
-    paddingHorizontal: 8,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: RADIUS.control,
     justifyContent: "center",
     alignItems: "center",
@@ -809,7 +1029,7 @@ const styles = StyleSheet.create({
   },
   floatingTooltipText: {
     color: COLORS.text,
-    fontSize: 7,
+    fontSize: 11,
     fontWeight: "800",
     textAlign: "center",
   },

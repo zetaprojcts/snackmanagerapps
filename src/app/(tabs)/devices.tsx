@@ -17,6 +17,7 @@ import {
 } from "react-native";
 
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EmptyState from "../../components/ui/EmptyState";
 import { DeviceListSkeleton, Skeleton } from "../../components/ui/Skeleton";
@@ -59,8 +60,8 @@ const FILTER_OPTIONS: FilterItem[] = [
   { type: "option", label: "Semua", value: "Semua" },
   {
     type: "option",
-    label: "Pendapatan Tertinggi",
-    value: "Pendapatan Tertinggi",
+    label: "Saldo Tertinggi",
+    value: "Saldo Tertinggi",
   },
 
   // Header diberi value semu agar TypeScript tidak error
@@ -78,12 +79,20 @@ const FILTER_OPTIONS: FilterItem[] = [
 export default function DevicesScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState("Semua");
   const [showFilter, setShowFilter] = useState(false);
 
-  const { data, isLoading, refetch, isRefetching } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+    isRefetching,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "devices", "with-balance"],
     queryFn: getDevicesWithBalance,
     enabled: Boolean(user),
@@ -128,8 +137,8 @@ export default function DevicesScreen() {
       result = result.filter((item) => item.brand === activeFilter);
     }
 
-    // Sort untuk Pendapatan Tertinggi
-    if (activeFilter === "Pendapatan Tertinggi") {
+    // Sort untuk Saldo Tertinggi
+    if (activeFilter === "Saldo Tertinggi") {
       result.sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0));
     }
 
@@ -195,7 +204,7 @@ export default function DevicesScreen() {
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
         <View style={styles.header}>
           <Skeleton width={190} height={28} />
           <Skeleton
@@ -225,9 +234,30 @@ export default function DevicesScreen() {
     );
   }
 
+  if (isError) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
+        <View style={styles.header}>
+          <Text style={styles.title}>Daftar Perangkat</Text>
+        </View>
+        <EmptyState
+          style={styles.errorState}
+          title="Gagal Memuat Perangkat"
+          subtitle={
+            error instanceof Error
+              ? error.message
+              : "Data perangkat tidak dapat dimuat."
+          }
+          actionLabel="Coba Lagi"
+          onAction={() => void refetch()}
+        />
+      </View>
+    );
+  }
+
   return (
     <>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
         <Animated.View entering={FadeInDown} style={styles.header}>
           <Text style={styles.title}>Daftar Perangkat</Text>
           <TouchableOpacity
@@ -274,8 +304,14 @@ export default function DevicesScreen() {
         </Animated.View>
 
         <Animated.View entering={FadeInUp.delay(120)} style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total perangkat</Text>
-          <Text style={styles.totalValue}>{filteredDevices.length}</Text>
+          <Text style={styles.totalLabel}>
+            {search || activeFilter !== "Semua" ? "Hasil perangkat" : "Total perangkat"}
+          </Text>
+          <Text style={styles.totalValue}>
+            {search || activeFilter !== "Semua"
+              ? `${filteredDevices.length} dari ${devices.length}`
+              : devices.length}
+          </Text>
         </Animated.View>
 
         {filteredDevices.length === 0 ? (
@@ -289,8 +325,21 @@ export default function DevicesScreen() {
             }}
           >
             <EmptyState
-              title="Belum Ada Perangkat"
-              subtitle="Data tidak ditemukan atau filter kosong"
+              title={devices.length === 0 ? "Belum Ada Perangkat" : "Tidak Ada Hasil"}
+              subtitle={
+                devices.length === 0
+                  ? "Tambahkan perangkat pertama untuk mulai mencatat transaksi."
+                  : "Coba kata kunci lain atau reset pencarian dan filter."
+              }
+              actionLabel={devices.length > 0 ? "Reset Filter" : undefined}
+              onAction={
+                devices.length > 0
+                  ? () => {
+                      setSearch("");
+                      setActiveFilter("Semua");
+                    }
+                  : undefined
+              }
             />
           </Animated.View>
         ) : (
@@ -308,7 +357,12 @@ export default function DevicesScreen() {
       </View>
 
       {/* --- MENU DROPDOWN FILTER MELAYANG --- */}
-      <Modal visible={showFilter} transparent animationType="fade">
+      <Modal
+        visible={showFilter}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowFilter(false)}
+      >
         <TouchableOpacity
           style={styles.modalOverlay}
           activeOpacity={1}
@@ -362,9 +416,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  errorState: {
+    marginHorizontal: 20,
+    marginTop: 24,
+  },
 
   header: {
-    paddingTop: 60,
     paddingHorizontal: 20,
     paddingBottom: 20,
     flexDirection: "row",

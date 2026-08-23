@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EmptyState from "../../components/ui/EmptyState";
 import AppDatePickerModal from "../../components/ui/AppDatePickerModal";
@@ -27,6 +28,7 @@ import {
   getHistoryDateRange,
   getHistoryRangeKey,
   HISTORY_PAGE_SIZE,
+  type HistoryCursor,
   type HistoryFilter,
 } from "../../features/transactions/history";
 import { COLORS, RADIUS, SHADOW } from "../../theme";
@@ -45,6 +47,7 @@ const DEFAULT_IMAGE = require("../../../assets/devices/default.png");
 export default function PaymentScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<HistoryFilter>("this_month");
   const [showCustomDateModal, setShowCustomDateModal] = useState(false);
   const [customStartDate, setCustomStartDate] = useState(new Date());
@@ -63,11 +66,11 @@ export default function PaymentScreen() {
     queryFn: ({ pageParam }) =>
       fetchPaymentHistory({
         ...dateRange,
-        page: pageParam,
+        cursor: pageParam,
         pageSize: HISTORY_PAGE_SIZE,
       }),
-    initialPageParam: 0,
-    getNextPageParam: (lastPage) => lastPage.nextPage,
+    initialPageParam: null as HistoryCursor | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
     enabled: Boolean(user),
   });
 
@@ -82,6 +85,8 @@ export default function PaymentScreen() {
     [historyQuery.data],
   );
   const isInitialLoading = historyQuery.isLoading || summaryQuery.isLoading;
+  const isQueryError = historyQuery.isError || summaryQuery.isError;
+  const queryError = historyQuery.error ?? summaryQuery.error;
 
   const formatFullDate = (date: Date) =>
     date.toLocaleDateString("id-ID", {
@@ -96,13 +101,25 @@ export default function PaymentScreen() {
 
   return (
     <>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
         <Animated.View entering={FadeInDown} style={styles.header}>
           <Text style={styles.screenTitle}>Riwayat Penarikan</Text>
         </Animated.View>
 
         {isInitialLoading ? (
           <HistoryScreenSkeleton />
+        ) : isQueryError ? (
+          <EmptyState
+            style={styles.emptyState}
+            title="Gagal Memuat Riwayat"
+            subtitle={
+              queryError instanceof Error
+                ? queryError.message
+                : "Riwayat penarikan tidak dapat dimuat."
+            }
+            actionLabel="Coba Lagi"
+            onAction={() => void refresh()}
+          />
         ) : (
           <FlatList
             data={payments}
@@ -209,7 +226,12 @@ export default function PaymentScreen() {
         )}
       </View>
 
-      <Modal visible={showCustomDateModal} transparent animationType="fade">
+      <Modal
+        visible={showCustomDateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCustomDateModal(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Pilih Rentang Tanggal</Text>
@@ -332,7 +354,6 @@ function HistoryFilters({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: {
-    paddingTop: 60,
     paddingHorizontal: 20,
     marginBottom: 16,
   },
@@ -395,7 +416,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.warning,
+    color: COLORS.warningText,
   },
   pageLoader: { marginVertical: 16 },
   emptyState: { marginHorizontal: 20 },

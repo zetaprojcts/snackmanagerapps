@@ -21,12 +21,14 @@ import { ChevronLeft, Save } from "lucide-react-native";
 
 import { Dropdown } from "react-native-element-dropdown";
 
+import EmptyState from "../components/ui/EmptyState";
 import { DeviceCardSkeleton } from "../components/ui/Skeleton";
 
 import { useAuth } from "../features/auth/AuthProvider";
 import { getDeviceById, updateDevice } from "../features/devices/api";
 
 import { COLORS, RADIUS, SHADOW } from "../theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const BRAND_OPTIONS = [
   {
@@ -83,8 +85,18 @@ export default function EditDevice() {
 
   const router = useRouter();
 
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+
+    router.replace("/(tabs)/devices");
+  };
+
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [form, setForm] = useState({
     brand: "Samsung",
@@ -95,7 +107,13 @@ export default function EditDevice() {
     is_active: true,
   });
 
-  const { data: currentDevice, isLoading } = useQuery({
+  const {
+    data: currentDevice,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "device", id],
     queryFn: () => getDeviceById(id as string),
     enabled: Boolean(user && id),
@@ -137,9 +155,29 @@ export default function EditDevice() {
         queryKey: ["tenant", user?.id, "device-detail", id],
       });
 
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "income"],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "payment"],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "balance"],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "income-detail"],
+      });
+
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "payment-detail"],
+      });
+
       Alert.alert("Sukses", "Perangkat berhasil diperbarui");
 
-      router.back();
+      handleBack();
     },
 
     onError: (error: any) => {
@@ -154,14 +192,20 @@ export default function EditDevice() {
       return;
     }
 
+    const normalizedEmail = form.email.trim().toLowerCase();
+    if (normalizedEmail && !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      Alert.alert("Email tidak valid", "Periksa kembali alamat email perangkat.");
+      return;
+    }
+
     mutation.mutate({
-      brand: form.brand,
+      brand: form.brand.trim(),
 
-      device_name: form.device_name,
+      device_name: form.device_name.trim(),
 
-      phone_number: form.phone_number,
+      phone_number: form.phone_number.trim(),
 
-      email: form.email,
+      email: normalizedEmail,
 
       ewallet: form.ewallet === "-" ? null : form.ewallet,
 
@@ -171,7 +215,7 @@ export default function EditDevice() {
 
   if (isLoading) {
     return (
-      <ScrollView style={styles.container}>
+      <ScrollView style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <View style={styles.content}>
           <DeviceCardSkeleton />
           <DeviceCardSkeleton />
@@ -181,9 +225,27 @@ export default function EditDevice() {
     );
   }
 
+  if (isError || !currentDevice) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+        <EmptyState
+          style={styles.errorState}
+          title={isError ? "Gagal Memuat Perangkat" : "Perangkat Tidak Ditemukan"}
+          subtitle={
+            error instanceof Error
+              ? error.message
+              : "Data perangkat tidak tersedia."
+          }
+          actionLabel={isError ? "Coba Lagi" : "Kembali"}
+          onAction={isError ? () => void refetch() : handleBack}
+        />
+      </View>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { paddingTop: insets.top + 8 }]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView
@@ -192,7 +254,7 @@ export default function EditDevice() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={handleBack}>
             <ChevronLeft size={24} color={COLORS.text} />
           </TouchableOpacity>
 
@@ -309,6 +371,9 @@ export default function EditDevice() {
             labelField="label"
             valueField="value"
             value={form.ewallet}
+            mode="modal"
+            maxHeight={320}
+            inverted={false}
             onChange={(item) =>
               setForm({
                 ...form,
@@ -338,8 +403,8 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
-    paddingTop: 55,
   },
+  errorState: { marginHorizontal: 20, marginTop: 24 },
 
   content: {
     padding: 20,

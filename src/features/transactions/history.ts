@@ -5,6 +5,12 @@ export type HistoryDateRange = {
   endDate?: string;
 };
 
+export type HistoryCursor = {
+  trxDate: string;
+  createdAt: string;
+  id: string;
+};
+
 export const HISTORY_PAGE_SIZE = 40;
 
 export const formatLocalDate = (date: Date) => {

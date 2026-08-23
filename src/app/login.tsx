@@ -26,6 +26,8 @@ import {
 import { supabase } from "../lib/supabase";
 import { RADIUS } from "../theme";
 
+const AUTH_EMAIL_REDIRECT_URL = "snackmanager://auth/callback";
+
 type AuthMode = "login" | "register";
 
 export default function LoginScreen() {
@@ -140,6 +142,7 @@ export default function LoginScreen() {
         email: cleanEmail,
         password,
         options: {
+          emailRedirectTo: AUTH_EMAIL_REDIRECT_URL,
           data: {
             full_name: cleanName,
           },

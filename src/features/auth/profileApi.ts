@@ -6,6 +6,8 @@ import {
   PASSWORD_REQUIREMENT_MESSAGE,
 } from "./passwordPolicy";
 
+const AUTH_EMAIL_REDIRECT_URL = "snackmanager://auth/callback";
+
 export type UserProfile = {
   id: string;
   full_name: string | null;
@@ -50,7 +52,9 @@ export const updateOwnProfile = async ({
     attributes.email = normalizedEmail;
   }
 
-  const { data, error } = await supabase.auth.updateUser(attributes);
+  const { data, error } = await supabase.auth.updateUser(attributes, {
+    emailRedirectTo: AUTH_EMAIL_REDIRECT_URL,
+  });
 
   if (error) {
     throw new Error(error.message);
@@ -131,12 +135,23 @@ export const uploadOwnAvatar = async (
     throw new Error(uploadError.message);
   }
 
+  const { error: profileError } = await supabase
+    .from("profiles")
+    .update({ avatar_url: avatarPath })
+    .eq("id", userId);
+
+  if (profileError) {
+    throw new Error(profileError.message);
+  }
+
+  // Metadata Auth dipertahankan sebagai mirror. Jika mirror gagal, avatar tetap
+  // valid karena source-of-truth aplikasi adalah profiles.avatar_url.
   const { error: metadataError } = await supabase.auth.updateUser({
     data: { avatar_url: avatarPath },
   });
 
-  if (metadataError) {
-    throw new Error(metadataError.message);
+  if (metadataError && __DEV__) {
+    console.warn("Metadata avatar Auth belum tersinkron:", metadataError.message);
   }
 
   return avatarPath;
@@ -145,17 +160,11 @@ export const uploadOwnAvatar = async (
 export const downloadOwnAvatar = async (path: string) => {
   const { data, error } = await supabase.storage
     .from("avatars")
-    .download(path);
+    .createSignedUrl(path, 60 * 60);
 
   if (error) {
     throw new Error(error.message);
   }
 
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Foto profil tidak dapat dibaca."));
-    reader.readAsDataURL(data);
-  });
+  return data.signedUrl;
 };

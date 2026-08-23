@@ -12,7 +12,7 @@ type Props = {
 export const TransactionCard = ({ type, deviceName, date, amount }: Props) => {
   const isIncome = type === "income";
   const Icon = isIncome ? ArrowDownToLine : Wallet;
-  const color = isIncome ? COLORS.success : COLORS.warning;
+  const color = isIncome ? COLORS.successText : COLORS.warningText;
   const bgColor = isIncome ? "#D1FAE5" : "#FEF3C7";
 
   return (

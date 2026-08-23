@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 
 import {
+  ActivityIndicator,
   Alert,
   StyleSheet,
   Text,
@@ -26,6 +27,7 @@ import { useAuth } from "../../features/auth/AuthProvider";
 import { addIncome, updateIncome } from "../../features/income/api";
 
 import { getDevices } from "../../features/devices/api";
+import { formatLocalDate } from "../../features/transactions/history";
 
 import { COLORS, RADIUS } from "../../theme";
 import AppDatePickerModal from "../ui/AppDatePickerModal";
@@ -50,7 +52,17 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
     trx_date: new Date(),
   });
 
-  const { data: devices } = useQuery({
+  const resetForm = () => {
+    setForm({ device_id: "", amount: "", trx_date: new Date() });
+    setShowDatePicker(false);
+  };
+
+  const {
+    data: devices,
+    isLoading: devicesLoading,
+    isError: devicesError,
+    refetch: refetchDevices,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "devices", "options"],
     queryFn: getDevices,
     enabled: Boolean(user),
@@ -83,14 +95,13 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
         queryKey: ["tenant", user?.id, "device-detail"],
       });
 
-      Alert.alert("Sukses", "Pemasukan berhasil ditambahkan");
-
-      setForm({
-        device_id: "",
-        amount: "",
-        trx_date: new Date(),
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "balance"],
       });
 
+      Alert.alert("Sukses", "Pemasukan berhasil ditambahkan");
+
+      resetForm();
       onClose();
     },
 
@@ -128,14 +139,13 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
                     queryKey: ["tenant", user?.id, "device-detail"],
                   });
 
-                  Alert.alert("Sukses", "Pemasukan berhasil diperbarui");
-
-                  setForm({
-                    device_id: "",
-                    amount: "",
-                    trx_date: new Date(),
+                  queryClient.invalidateQueries({
+                    queryKey: ["tenant", user?.id, "balance"],
                   });
 
+                  Alert.alert("Sukses", "Pemasukan berhasil diperbarui");
+
+                  resetForm();
                   onClose();
                 } catch (err: any) {
                   Alert.alert("Gagal", err.message);
@@ -152,8 +162,12 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
     },
   });
 
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString("en-CA");
+  const formatDate = (date: Date) => formatLocalDate(date);
+
+  const handleClose = () => {
+    if (mutation.isPending) return;
+    resetForm();
+    onClose();
   };
 
   const handleSave = () => {
@@ -169,6 +183,13 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
       return;
     }
 
+    const numericAmount = Number(form.amount);
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      Alert.alert("Nominal tidak valid", "Masukkan nominal lebih dari nol.");
+      return;
+    }
+
     if (!selectedDevice?.is_active) {
       Alert.alert(
         "Perangkat Nonaktif",
@@ -181,7 +202,7 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
     mutation.mutate({
       device_id: form.device_id,
 
-      amount: Number(form.amount),
+      amount: numericAmount,
 
       trx_date: formatDate(form.trx_date),
     });
@@ -217,7 +238,7 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustPan"
-      onClose={onClose}
+      onClose={handleClose}
       footerComponent={renderFooter}
       backdropComponent={(props) => (
         <BottomSheetBackdrop
@@ -245,11 +266,28 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
           <View style={styles.header}>
             <Text style={styles.title}>Tambah Pemasukan</Text>
 
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
               <X size={20} color={COLORS.textMuted} />
             </TouchableOpacity>
           </View>
           <Text style={styles.label}>Pilih Perangkat</Text>
+
+          {devicesLoading ? (
+            <View style={styles.queryStatus}>
+              <ActivityIndicator color={COLORS.primary} />
+              <Text style={styles.queryStatusText}>Memuat perangkat...</Text>
+            </View>
+          ) : devicesError ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetchDevices()}
+              style={styles.queryStatus}
+            >
+              <Text style={styles.queryErrorText}>
+                Gagal memuat perangkat. Ketuk untuk mencoba lagi.
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <Dropdown
             style={styles.dropdown}
@@ -257,10 +295,14 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
             placeholderStyle={styles.dropdownText}
             selectedTextStyle={styles.dropdownText}
             data={deviceOptions}
+            disable={devicesLoading || devicesError}
             labelField="label"
             valueField="value"
             value={form.device_id}
             placeholder="Pilih perangkat"
+            mode="modal"
+            maxHeight={420}
+            inverted={false}
             onChange={(item) =>
               setForm({
                 ...form,
@@ -377,6 +419,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: COLORS.text,
   },
+
+  queryStatus: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.control,
+    backgroundColor: COLORS.background,
+  },
+  queryStatusText: { color: COLORS.textMuted, fontSize: 12 },
+  queryErrorText: { color: COLORS.danger, fontSize: 12, fontWeight: "600" },
 
   dateButton: {
     height: 56,

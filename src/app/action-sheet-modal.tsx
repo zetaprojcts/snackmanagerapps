@@ -17,9 +17,20 @@ import AddIncomeSheet from "../components/bottom-sheet/AddIncomeSheet";
 import AddPaymentSheet from "../components/bottom-sheet/AddPaymentSheet";
 
 import { COLORS, RADIUS } from "../theme";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ActionSheetModal() {
   const router = useRouter();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+
+    router.replace("/(tabs)/devices");
+  };
+  const insets = useSafeAreaInsets();
 
   const [showAddDevice, setShowAddDevice] = useState(false);
 
@@ -28,7 +39,7 @@ export default function ActionSheetModal() {
   const [showAddPayment, setShowAddPayment] = useState(false);
 
   const handleClose = () => {
-    router.back();
+    handleBack();
   };
 
   return (
@@ -36,7 +47,12 @@ export default function ActionSheetModal() {
       <View style={styles.container}>
         <Pressable style={styles.backdrop} onPress={handleClose} />
 
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            { paddingBottom: Math.max(insets.bottom, 16) + 20 },
+          ]}
+        >
           <View style={styles.handle} />
 
           <View style={styles.header}>
@@ -153,7 +169,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: RADIUS.sheet,
     borderTopRightRadius: RADIUS.sheet,
     padding: 20,
-    paddingBottom: 40,
   },
 
   handle: {

@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 
 import {
+  ActivityIndicator,
   Alert,
   StyleSheet,
   Text,
@@ -26,8 +27,13 @@ import { Calendar, Wallet, X } from "lucide-react-native";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { addPayment, updatePayment } from "../../features/payment/api";
+import {
+  getAdminFeeForWallet,
+  isSupportedWallet,
+} from "../../features/payment/adminFee";
 
 import { getDevices } from "../../features/devices/api";
+import { formatLocalDate } from "../../features/transactions/history";
 
 import { COLORS, RADIUS } from "../../theme";
 import AppDatePickerModal from "../ui/AppDatePickerModal";
@@ -54,7 +60,17 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
     trx_date: new Date(),
   });
 
-  const { data: devices } = useQuery({
+  const resetForm = () => {
+    setForm({ device_id: "", amount: "", trx_date: new Date() });
+    setShowDatePicker(false);
+  };
+
+  const {
+    data: devices,
+    isLoading: devicesLoading,
+    isError: devicesError,
+    refetch: refetchDevices,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "devices", "options"],
     queryFn: getDevices,
     enabled: Boolean(user),
@@ -75,32 +91,13 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
 
   const numericAmount = Number(form.amount) || 0;
 
-  const getAdminFee = () => {
-    switch (selectedWallet) {
-      case "ShopeePay":
-        return 750;
+  const adminFee = getAdminFeeForWallet(selectedWallet);
+  const resolvedAdminFee = adminFee ?? 0;
 
-      case "Dana":
-        return 2500;
+  const netAmount =
+    numericAmount > resolvedAdminFee ? numericAmount - resolvedAdminFee : 0;
 
-      case "OVO":
-        return 2500;
-
-      case "GoPay":
-        return 2500;
-
-      default:
-        return 0;
-    }
-  };
-
-  const adminFee = getAdminFee();
-
-  const netAmount = numericAmount > adminFee ? numericAmount - adminFee : 0;
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString("en-CA");
-  };
+  const formatDate = (date: Date) => formatLocalDate(date);
 
   const mutation = useMutation({
     mutationFn: addPayment,
@@ -118,14 +115,13 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
         queryKey: ["tenant", user?.id, "device-detail"],
       });
 
-      Alert.alert("Sukses", "Penarikan berhasil ditambahkan");
-
-      setForm({
-        device_id: "",
-        amount: "",
-        trx_date: new Date(),
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user?.id, "balance"],
       });
 
+      Alert.alert("Sukses", "Penarikan berhasil ditambahkan");
+
+      resetForm();
       onClose();
     },
 
@@ -148,9 +144,11 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
 
                     gross_amount: numericAmount,
 
-                    admin_fee: adminFee,
+                    admin_fee: resolvedAdminFee,
 
                     net_amount: netAmount,
+
+                    ewallet: selectedWallet,
 
                     trx_date: formatDate(form.trx_date),
                   });
@@ -167,14 +165,13 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
                     queryKey: ["tenant", user?.id, "device-detail"],
                   });
 
-                  Alert.alert("Sukses", "Data penarikan berhasil diperbarui");
-
-                  setForm({
-                    device_id: "",
-                    amount: "",
-                    trx_date: new Date(),
+                  queryClient.invalidateQueries({
+                    queryKey: ["tenant", user?.id, "balance"],
                   });
 
+                  Alert.alert("Sukses", "Data penarikan berhasil diperbarui");
+
+                  resetForm();
                   onClose();
                 } catch (err: any) {
                   Alert.alert("Gagal", err.message);
@@ -190,6 +187,12 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
       Alert.alert("Gagal", error.message);
     },
   });
+
+  const handleClose = () => {
+    if (mutation.isPending) return;
+    resetForm();
+    onClose();
+  };
 
   const handleSave = () => {
     if (!form.device_id) {
@@ -216,6 +219,7 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
           {
             text: "Edit Data Perangkat",
             onPress: () => {
+              resetForm();
               onClose();
 
               setTimeout(() => {
@@ -234,16 +238,29 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
       return;
     }
 
+    if (!isSupportedWallet(walletValue)) {
+      Alert.alert(
+        "E-Wallet Tidak Dikenali",
+        "Data E-Wallet perangkat tidak valid. Edit perangkat dan pilih E-Wallet dari daftar yang tersedia sebelum melakukan penarikan.",
+      );
+      return;
+    }
+
     if (!form.amount.trim()) {
       Alert.alert("Perhatian", "Nominal penarikan wajib diisi");
 
       return;
     }
 
-    if (numericAmount <= adminFee) {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      Alert.alert("Nominal tidak valid", "Masukkan nominal lebih dari nol.");
+      return;
+    }
+
+    if (numericAmount <= resolvedAdminFee) {
       Alert.alert(
         "Perhatian",
-        `Nominal harus lebih besar dari biaya admin Rp ${adminFee.toLocaleString(
+        `Nominal harus lebih besar dari biaya admin Rp ${resolvedAdminFee.toLocaleString(
           "id-ID",
         )}`,
       );
@@ -256,9 +273,11 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
 
       gross_amount: numericAmount,
 
-      admin_fee: adminFee,
+      admin_fee: resolvedAdminFee,
 
       net_amount: netAmount,
+
+      ewallet: selectedWallet,
 
       trx_date: formatDate(form.trx_date),
     });
@@ -294,7 +313,7 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustPan"
-      onClose={onClose}
+      onClose={handleClose}
       footerComponent={renderFooter}
       backdropComponent={(props) => (
         <BottomSheetBackdrop
@@ -322,11 +341,28 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
           <View style={styles.header}>
             <Text style={styles.title}>Tambah Penarikan</Text>
 
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
               <X size={20} color={COLORS.textMuted} />
             </TouchableOpacity>
           </View>
           <Text style={styles.label}>Pilih Perangkat</Text>
+
+          {devicesLoading ? (
+            <View style={styles.queryStatus}>
+              <ActivityIndicator color={COLORS.primary} />
+              <Text style={styles.queryStatusText}>Memuat perangkat...</Text>
+            </View>
+          ) : devicesError ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetchDevices()}
+              style={styles.queryStatus}
+            >
+              <Text style={styles.queryErrorText}>
+                Gagal memuat perangkat. Ketuk untuk mencoba lagi.
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <Dropdown
             style={styles.dropdown}
@@ -334,10 +370,14 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
             placeholderStyle={styles.dropdownText}
             selectedTextStyle={styles.dropdownText}
             data={deviceOptions}
+            disable={devicesLoading || devicesError}
             labelField="label"
             valueField="value"
             value={form.device_id}
             placeholder="Pilih perangkat"
+            mode="modal"
+            maxHeight={420}
+            inverted={false}
             onChange={(item) =>
               setForm({
                 ...form,
@@ -410,7 +450,7 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
                   },
                 ]}
               >
-                - Rp {adminFee.toLocaleString("id-ID")}
+                - Rp {resolvedAdminFee.toLocaleString("id-ID")}
               </Text>
             </View>
 
@@ -497,6 +537,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: COLORS.text,
   },
+
+  queryStatus: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: RADIUS.control,
+    backgroundColor: COLORS.background,
+  },
+  queryStatusText: { color: COLORS.textMuted, fontSize: 12 },
+  queryErrorText: { color: COLORS.danger, fontSize: 12, fontWeight: "600" },
 
   disabledInput: {
     height: 56,

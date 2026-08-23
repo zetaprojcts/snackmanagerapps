@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import EditTransactionSheet from "../components/bottom-sheet/EditTransactionSheet";
 import EmptyState from "../components/ui/EmptyState";
@@ -34,10 +35,26 @@ export default function PaymentDetail() {
   const { id } = useLocalSearchParams();
   const transactionId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+
+    router.replace("/(tabs)/payment");
+  };
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [editVisible, setEditVisible] = useState(false);
 
-  const { data: paymentDetail, isLoading } = useQuery({
+  const {
+    data: paymentDetail,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "payment-detail", transactionId],
     queryFn: () => getPaymentById(transactionId!),
     enabled: Boolean(user && transactionId),
@@ -45,15 +62,33 @@ export default function PaymentDetail() {
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <DetailScreenSkeleton />
+      </View>
+    );
+  }
+
+  if (isError) {
+    return (
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
+        <EmptyState
+          style={styles.errorState}
+          title="Gagal Memuat Data"
+          subtitle={
+            error instanceof Error
+              ? error.message
+              : "Transaksi penarikan tidak dapat dimuat."
+          }
+          actionLabel="Coba Lagi"
+          onAction={() => void refetch()}
+        />
       </View>
     );
   }
 
   if (!paymentDetail) {
     return (
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
         <EmptyState
           style={styles.errorState}
           title="Data Tidak Ditemukan"
@@ -68,12 +103,12 @@ export default function PaymentDetail() {
 
   return (
     <>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
       <Animated.View entering={FadeInDown} style={styles.header}>
         <TouchableOpacity
           accessibilityLabel="Kembali"
           accessibilityRole="button"
-          onPress={() => router.back()}
+          onPress={handleBack}
           style={styles.backBtn}
         >
           <ChevronLeft size={28} color={COLORS.text} />
@@ -164,7 +199,10 @@ export default function PaymentDetail() {
           />
           <DetailRow label="Perangkat" value={device?.device_name || "-"} />
           <DetailRow label="Kode" value={device?.code || "-"} />
-          <DetailRow label="E-Wallet" value={device?.ewallet || "-"} />
+          <DetailRow
+            label="E-Wallet"
+            value={paymentDetail.ewallet || device?.ewallet || "-"}
+          />
           <DetailRow
             label="Waktu"
             value={formatRecordedAt(paymentDetail.created_at)}
@@ -244,7 +282,6 @@ function formatRecordedAt(value: string | null) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 50,
     backgroundColor: COLORS.background,
   },
   header: {
@@ -254,10 +291,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 16,
   },
-  backBtn: { padding: 4 },
+  backBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   editBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -315,11 +357,11 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.control,
     backgroundColor: COLORS.softYellow,
   },
-  recordedBadgeText: { color: COLORS.warning, fontSize: 11, fontWeight: "700" },
+  recordedBadgeText: { color: COLORS.warningText, fontSize: 11, fontWeight: "700" },
   amountLabel: { marginTop: 24, color: COLORS.textMuted, fontSize: 12 },
   amountValue: {
     marginTop: 5,
-    color: COLORS.warning,
+    color: COLORS.warningText,
     fontSize: 30,
     fontWeight: "800",
   },

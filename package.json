@@ -1,16 +1,16 @@
 {
   "name": "snackmanagerapps",
   "main": "expo-router/entry",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "scripts": {
     "start": "npm run start:dev",
-    "reset-project": "node ./scripts/reset-project.js",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
     "start:dev": "dotenv -e .env.snack-dev -- expo start --clear",
-    "start:pub": "dotenv -e .env.snack-pub -- expo start --clear"
+    "start:pub": "dotenv -e .env.snack-pub -- expo start --clear",
+    "verify:hotfix": "node ./scripts/verify-hotfix.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -27,8 +27,8 @@
     "@tanstack/react-query": "^5.101.0",
     "babel-preset-expo": "~54.0.10",
     "eas": "^0.1.0",
-    "expo": "~54.0.36",
-    "expo-constants": "~18.0.13",
+    "expo": "~54.0.37",
+    "expo-constants": "~18.0.14",
     "expo-font": "~14.0.12",
     "expo-haptics": "~15.0.8",
     "expo-image": "~3.0.11",

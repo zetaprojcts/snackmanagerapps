@@ -7,7 +7,14 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
@@ -58,7 +65,13 @@ export default function EditTransactionSheet({
   const [transactionDate, setTransactionDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
 
-  const { data: transaction } = useQuery({
+  const {
+    data: transaction,
+    isLoading: transactionLoading,
+    isError: transactionError,
+    error: transactionQueryError,
+    refetch: refetchTransaction,
+  } = useQuery({
     queryKey: ["tenant", user?.id, `${type}-detail`, id],
     queryFn: () =>
       type === "income" ? getIncomeById(id) : getPaymentById(id),
@@ -84,8 +97,9 @@ export default function EditTransactionSheet({
     transaction && "admin_fee" in transaction
       ? Number(transaction.admin_fee)
       : 0;
-  const adminFee =
-    type === "payment" ? getAdminFee(device?.ewallet, storedAdminFee) : 0;
+  // Biaya admin adalah snapshot historis transaksi. Jangan dihitung ulang dari
+  // e-wallet perangkat saat ini karena e-wallet dapat berubah setelah transaksi.
+  const adminFee = type === "payment" ? storedAdminFee : 0;
   const netAmount = Math.max(numericAmount - adminFee, 0);
 
   const invalidateTransactionQueries = async () => {
@@ -103,6 +117,9 @@ export default function EditTransactionSheet({
       }),
       queryClient.invalidateQueries({
         queryKey: ["tenant", user.id, "balance"],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ["tenant", user.id, `${type}-detail`, id],
       }),
     ]);
   };
@@ -159,6 +176,11 @@ export default function EditTransactionSheet({
   });
 
   const handleSave = () => {
+    if (!transaction || transactionLoading || transactionError) {
+      Alert.alert("Data belum siap", "Muat transaksi terlebih dahulu sebelum menyimpan perubahan.");
+      return;
+    }
+
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       Alert.alert("Nominal tidak valid", "Masukkan nominal lebih dari nol.");
       return;
@@ -176,6 +198,11 @@ export default function EditTransactionSheet({
   };
 
   const confirmDelete = () => {
+    if (!transaction || transactionLoading || transactionError) {
+      Alert.alert("Data belum siap", "Muat transaksi terlebih dahulu sebelum menghapus.");
+      return;
+    }
+
     Alert.alert(
       "Hapus transaksi?",
       "Transaksi akan dihapus permanen dan memengaruhi saldo perangkat. Apakah Anda benar-benar yakin?",
@@ -201,13 +228,20 @@ export default function EditTransactionSheet({
         {...props}
         deleteLabel="Hapus transaksi"
         deletePending={deleteMutation.isPending}
+        disabled={transactionLoading || transactionError || !transaction}
         label="Simpan Perubahan"
         pending={updateMutation.isPending}
         onDelete={() => confirmDeleteRef.current()}
         onPress={() => handleSaveRef.current()}
       />
     ),
-    [deleteMutation.isPending, updateMutation.isPending],
+    [
+      deleteMutation.isPending,
+      transaction,
+      transactionError,
+      transactionLoading,
+      updateMutation.isPending,
+    ],
   );
 
   if (!visible) return null;
@@ -261,11 +295,33 @@ export default function EditTransactionSheet({
             </TouchableOpacity>
           </View>
 
+          {transactionLoading ? (
+            <View style={styles.queryState}>
+              <ActivityIndicator color={COLORS.primary} />
+              <Text style={styles.queryStateText}>Memuat transaksi...</Text>
+            </View>
+          ) : transactionError ? (
+            <View style={styles.queryState}>
+              <Text style={styles.queryErrorText}>
+                {transactionQueryError instanceof Error
+                  ? transactionQueryError.message
+                  : "Transaksi tidak dapat dimuat."}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => void refetchTransaction()}
+                style={styles.retryButton}
+              >
+                <Text style={styles.retryButtonText}>Coba Lagi</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           <Text style={styles.label}>Nominal</Text>
           <BottomSheetTextInput
             value={amount}
             onChangeText={setAmount}
-            editable={!isPending}
+            editable={!isPending && Boolean(transaction) && !transactionLoading && !transactionError}
             keyboardType="numeric"
             placeholder="Masukkan nominal"
             placeholderTextColor={COLORS.textMuted}
@@ -276,7 +332,7 @@ export default function EditTransactionSheet({
           <TouchableOpacity
             accessibilityLabel="Pilih tanggal transaksi"
             accessibilityRole="button"
-            disabled={isPending}
+            disabled={isPending || !transaction || transactionLoading || transactionError}
             onPress={() => setShowDatePicker(true)}
             style={styles.dateInput}
           >
@@ -334,19 +390,6 @@ function SummaryRow({
   );
 }
 
-function getAdminFee(wallet: string | null | undefined, fallback: number) {
-  switch (wallet) {
-    case "ShopeePay":
-      return 750;
-    case "Dana":
-    case "OVO":
-    case "GoPay":
-      return 2500;
-    default:
-      return fallback;
-  }
-}
-
 const styles = StyleSheet.create({
   sheetBackground: {
     borderTopLeftRadius: RADIUS.sheet,
@@ -379,6 +422,26 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.background,
   },
+  queryState: {
+    minHeight: 64,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: RADIUS.control,
+    backgroundColor: COLORS.background,
+  },
+  queryStateText: { color: COLORS.textMuted, fontSize: 13 },
+  queryErrorText: { color: COLORS.danger, fontSize: 13, textAlign: "center" },
+  retryButton: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary,
+  },
+  retryButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   label: {
     marginTop: 16,
     marginBottom: 8,

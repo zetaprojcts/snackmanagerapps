@@ -1,0 +1,52 @@
+SnackManager Cumulative Patch v2.0.2
+Tanggal: 2026-08-23
+
+Patch ini mencakup seluruh perubahan v2.0.1 + v2.0.2.
+Assets gambar tidak disertakan dan tidak akan ditimpa.
+
+FILE SOURCE/CONFIG YANG DITIMPA/DITAMBAHKAN:
+- app.json
+- eas.json
+- package-lock.json
+- package.json
+- scripts/verify-hotfix.mjs
+- src/app/(tabs)/balance.tsx
+- src/app/(tabs)/devices.tsx
+- src/app/(tabs)/income.tsx
+- src/app/(tabs)/payment.tsx
+- src/app/_layout.tsx
+- src/app/account.tsx
+- src/app/action-sheet-modal.tsx
+- src/app/auth/callback.tsx
+- src/app/device-detail.tsx
+- src/app/edit-device.tsx
+- src/app/income-detail.tsx
+- src/app/login.tsx
+- src/app/payment-detail.tsx
+- src/components/bottom-sheet/AddDeviceSheet.tsx
+- src/components/bottom-sheet/AddIncomeSheet.tsx
+- src/components/bottom-sheet/AddPaymentSheet.tsx
+- src/components/bottom-sheet/EditTransactionSheet.tsx
+- src/components/bottom-sheet/SheetSaveFooter.tsx
+- src/components/ui/EmptyState.tsx
+- src/components/ui/TransactionCard.tsx
+- src/features/auth/AuthProvider.tsx
+- src/features/auth/profileApi.ts
+- src/features/balance/api.ts
+- src/features/devices/api.ts
+- src/features/income/api.ts
+- src/features/payment/adminFee.ts
+- src/features/payment/api.ts
+- src/features/transactions/history.ts
+- src/theme/index.ts
+- supabase/migrations/20260823020000_014_functional_consistency_hotfix.sql
+- supabase/migrations/20260823103000_015_stability_ux_hardening.sql
+
+FILE PENDUKUNG:
+- HOTFIX_README.txt
+- CHANGELOG_v2.0.2.md
+- QA_CHECKLIST_v2.0.2.md
+- RUN_IN_SUPABASE_SQL_EDITOR.sql
+- DATA_AUDIT_v2.0.2.sql
+- PATCH_v2.0.2.diff
+- SHA256SUMS.txt

@@ -64,6 +64,15 @@ type PasswordEditorValues = {
 
 export default function AccountScreen() {
   const router = useRouter();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+      return;
+    }
+
+    router.replace("/(tabs)/devices");
+  };
   const queryClient = useQueryClient();
   const { user, signOut } = useAuth();
   const [profileEditorVisible, setProfileEditorVisible] = useState(false);
@@ -86,7 +95,13 @@ export default function AccountScreen() {
   const [localAvatarUri, setLocalAvatarUri] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
-  const { data: profile, isLoading: profileLoading } = useQuery({
+  const {
+    data: profile,
+    isLoading: profileLoading,
+    isError: profileQueryError,
+    error: profileQueryErrorValue,
+    refetch: refetchProfile,
+  } = useQuery({
     queryKey: ["tenant", user?.id, "profile"],
     queryFn: () => getOwnProfile(user!.id),
     enabled: Boolean(user),
@@ -103,7 +118,11 @@ export default function AccountScreen() {
     profile?.full_name ??
     (typeof metadataName === "string" ? metadataName : "") ??
     "";
-  const email = user?.new_email ?? profile?.email ?? user?.email ?? "";
+  const email = user?.email ?? profile?.email ?? "";
+  const pendingEmail =
+    user?.new_email && user.new_email.toLowerCase() !== email.toLowerCase()
+      ? user.new_email
+      : null;
   const initials = useMemo(
     () =>
       (fullName || email.split("@")[0] || "Pengguna")
@@ -114,14 +133,14 @@ export default function AccountScreen() {
     [email, fullName],
   );
   const avatarUri = localAvatarUri ?? downloadedAvatarUri;
-  const appVersion = Constants.expoConfig?.version ?? "2.0.0";
+  const appVersion = Constants.expoConfig?.version ?? "2.0.2";
 
   const profileMutation = useMutation({
     mutationFn: (values: ProfileEditorValues) =>
       updateOwnProfile({
         fullName: values.fullName,
         email: values.email,
-        currentEmail: user?.new_email ?? user?.email ?? "",
+        currentEmail: user?.email ?? "",
       }),
     onSuccess: async ({ emailChange }) => {
       await queryClient.invalidateQueries({
@@ -132,7 +151,7 @@ export default function AccountScreen() {
       Alert.alert(
         emailChange === "pending" ? "Konfirmasi Email" : "Berhasil",
         emailChange === "pending"
-          ? "Periksa email lama dan email baru untuk menyelesaikan perubahan."
+          ? "Perubahan email masih menunggu konfirmasi. Buka tautan konfirmasi dari email. Sampai proses selesai, login tetap menggunakan email lama."
           : "Informasi pribadi telah diperbarui.",
       );
     },
@@ -316,7 +335,7 @@ export default function AccountScreen() {
           accessibilityLabel="Kembali"
           accessibilityRole="button"
           style={styles.iconButton}
-          onPress={() => router.back()}
+          onPress={handleBack}
         >
           <ChevronLeft size={28} color={COLORS.text} />
         </TouchableOpacity>
@@ -359,6 +378,22 @@ export default function AccountScreen() {
 
         {profileLoading ? (
           <ActivityIndicator color={COLORS.primary} style={styles.loader} />
+        ) : profileQueryError ? (
+          <View style={styles.profileErrorBox}>
+            <Text style={styles.profileErrorTitle}>Gagal memuat profil</Text>
+            <Text style={styles.profileErrorText}>
+              {profileQueryErrorValue instanceof Error
+                ? profileQueryErrorValue.message
+                : "Informasi akun tidak dapat dimuat."}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => void refetchProfile()}
+              style={styles.profileRetryButton}
+            >
+              <Text style={styles.profileRetryText}>Coba Lagi</Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <>
             <SectionHeader
@@ -370,6 +405,12 @@ export default function AccountScreen() {
             <InfoRow label="Nama" value={fullName || "Belum diisi"} />
             <View style={styles.rowDivider} />
             <InfoRow label="Email" value={email || "Belum diisi"} />
+            {pendingEmail ? (
+              <View style={styles.pendingEmailBox}>
+                <Text style={styles.pendingEmailLabel}>Email baru menunggu konfirmasi</Text>
+                <Text style={styles.pendingEmailValue}>{pendingEmail}</Text>
+              </View>
+            ) : null}
 
             <View style={styles.sectionDivider} />
 
@@ -794,6 +835,29 @@ const styles = StyleSheet.create({
     color: COLORS.text,
     textAlign: "center",
   },
+  profileErrorBox: {
+    alignItems: "center",
+    marginVertical: 16,
+    padding: 18,
+    borderRadius: RADIUS.card,
+    backgroundColor: "#FFFFFF",
+  },
+  profileErrorTitle: { color: COLORS.text, fontSize: 15, fontWeight: "800" },
+  profileErrorText: {
+    marginTop: 6,
+    color: COLORS.textMuted,
+    fontSize: 12,
+    textAlign: "center",
+  },
+  profileRetryButton: {
+    minHeight: 44,
+    justifyContent: "center",
+    marginTop: 14,
+    paddingHorizontal: 18,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary,
+  },
+  profileRetryText: { color: "#FFFFFF", fontSize: 12, fontWeight: "700" },
   loader: {
     marginVertical: 28,
   },
@@ -845,6 +909,23 @@ const styles = StyleSheet.create({
   rowDivider: {
     height: 1,
     backgroundColor: COLORS.border,
+  },
+  pendingEmailBox: {
+    marginTop: 12,
+    padding: 12,
+    borderRadius: RADIUS.control,
+    backgroundColor: COLORS.softYellow,
+  },
+  pendingEmailLabel: {
+    color: COLORS.warning,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  pendingEmailValue: {
+    marginTop: 4,
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: "600",
   },
   sectionDivider: {
     height: 1,
