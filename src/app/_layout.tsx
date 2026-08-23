@@ -124,7 +124,7 @@ function CustomLaunchSplash({
       <Image
         source={require("../../assets/splash-screen.png")}
         resizeMode="cover"
-        style={StyleSheet.absoluteFillObject}
+        style={styles.customSplashImage}
       />
 
       <View
@@ -258,6 +258,12 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     overflow: "hidden",
     backgroundColor: SPLASH_BACKGROUND,
+  },
+
+  customSplashImage: {
+    flex: 1,
+    width: "100%",
+    height: "100%",
   },
 
   progressTrack: {
