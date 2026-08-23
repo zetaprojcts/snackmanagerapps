@@ -3,6 +3,7 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
+import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -17,6 +18,7 @@ import {
   Animated,
   Image,
   StyleSheet,
+  Text,
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -130,20 +132,26 @@ function CustomLaunchSplash({
       <View
         pointerEvents="none"
         style={[
-          styles.progressTrack,
+          styles.progressArea,
           {
-            bottom: Math.max(insets.bottom + 14, 24),
+            bottom: Math.max(insets.bottom + 12, 20),
           },
         ]}
       >
-        <Animated.View
-          style={[
-            styles.progressFill,
-            {
-              width: progressWidth,
-            },
-          ]}
-        />
+        <View style={styles.progressTrack}>
+          <Animated.View
+            style={[
+              styles.progressFill,
+              {
+                width: progressWidth,
+              },
+            ]}
+          />
+        </View>
+
+        <Text style={styles.versionText}>
+          v{Constants.expoConfig?.version ?? "2.0.2"}
+        </Text>
       </View>
     </View>
   );
@@ -266,9 +274,14 @@ const styles = StyleSheet.create({
     height: "100%",
   },
 
-  progressTrack: {
+  progressArea: {
     position: "absolute",
-    alignSelf: "center",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+
+  progressTrack: {
     width: "62%",
     height: 4,
     borderRadius: 999,
@@ -280,6 +293,14 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: 999,
     backgroundColor: "#FFFFFF",
+  },
+
+  versionText: {
+    marginTop: 8,
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 11,
+    fontFamily: "Inter_500Medium",
+    letterSpacing: 0.4,
   },
 
   loadingContainer: {
