@@ -15,10 +15,14 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Image,
+  Modal,
+  Pressable,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -28,6 +32,7 @@ import {
   AuthProvider,
   useAuth,
 } from "../features/auth/AuthProvider";
+import { COLORS, RADIUS, SHADOW } from "../theme";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Aman diabaikan jika native splash sudah dikelola oleh runtime.
@@ -41,6 +46,132 @@ const SPLASH_BACKGROUND = "#0141F8";
 export const unstable_settings = {
   initialRouteName: "index",
 };
+
+type AppDialogButton = {
+  text?: string;
+  onPress?: () => void;
+  style?: "default" | "cancel" | "destructive";
+};
+
+type AppDialogState = {
+  title: string;
+  message?: string;
+  buttons: AppDialogButton[];
+  cancelable: boolean;
+  onDismiss?: () => void;
+};
+
+function AppAlertHost() {
+  const [dialog, setDialog] = useState<AppDialogState | null>(null);
+
+  useEffect(() => {
+    const previousAlert = Alert.alert;
+
+    Alert.alert = (title, message, buttons, options) => {
+      setDialog({
+        title,
+        message,
+        buttons:
+          buttons && buttons.length > 0
+            ? buttons.map((button) => ({
+                text: button.text,
+                onPress: button.onPress as (() => void) | undefined,
+                style: button.style,
+              }))
+            : [{ text: "OK" }],
+        cancelable: options?.cancelable !== false,
+        onDismiss: options?.onDismiss,
+      });
+    };
+
+    return () => {
+      Alert.alert = previousAlert;
+    };
+  }, []);
+
+  const dismiss = (button?: AppDialogButton) => {
+    setDialog(null);
+    button?.onPress?.();
+  };
+
+  const dismissByBackdrop = () => {
+    if (!dialog?.cancelable) {
+      return;
+    }
+
+    const cancelButton = dialog.buttons.find(
+      (button) => button.style === "cancel",
+    );
+
+    setDialog(null);
+    cancelButton?.onPress?.();
+    dialog.onDismiss?.();
+  };
+
+  if (!dialog) {
+    return null;
+  }
+
+  return (
+    <Modal
+      animationType="fade"
+      onRequestClose={dismissByBackdrop}
+      presentationStyle="overFullScreen"
+      statusBarTranslucent
+      transparent
+      visible
+    >
+      <View style={styles.alertOverlay}>
+        {dialog.cancelable ? (
+          <Pressable
+            accessibilityLabel="Tutup dialog"
+            onPress={dismissByBackdrop}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+
+        <View style={styles.alertCard}>
+          <Text style={styles.alertTitle}>{dialog.title}</Text>
+
+          {dialog.message ? (
+            <Text style={styles.alertMessage}>{dialog.message}</Text>
+          ) : null}
+
+          <View style={styles.alertActions}>
+            {dialog.buttons.map((button, index) => {
+              const isCancel = button.style === "cancel";
+
+              return (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  key={`${button.text ?? "OK"}-${index}`}
+                  onPress={() => dismiss(button)}
+                  style={[
+                    styles.alertButton,
+                    isCancel
+                      ? styles.alertButtonSecondary
+                      : styles.alertButtonPrimary,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.alertButtonText,
+                      isCancel
+                        ? styles.alertButtonSecondaryText
+                        : styles.alertButtonPrimaryText,
+                    ]}
+                  >
+                    {button.text ?? "OK"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function AppNavigator() {
   const { session, loading } = useAuth();
@@ -150,7 +281,7 @@ function CustomLaunchSplash({
         </View>
 
         <Text style={styles.versionText}>
-          v{Constants.expoConfig?.version ?? "2.0.2"}
+          v{Constants.expoConfig?.version ?? "2.0.14"}
         </Text>
       </View>
     </View>
@@ -242,6 +373,7 @@ export default function RootLayout() {
             />
 
             <AppNavigator />
+            <AppAlertHost />
 
             {showCustomSplash ? (
               <CustomLaunchSplash
@@ -301,6 +433,78 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: "Inter_500Medium",
     letterSpacing: 0.4,
+  },
+
+  alertOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    paddingHorizontal: 28,
+    backgroundColor: "rgba(15,23,42,0.52)",
+  },
+
+  alertCard: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    padding: 22,
+    borderRadius: RADIUS.card,
+    backgroundColor: COLORS.card,
+    ...SHADOW.card,
+  },
+
+  alertTitle: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontFamily: "Inter_700Bold",
+  },
+
+  alertMessage: {
+    marginTop: 10,
+    color: COLORS.textMuted,
+    fontSize: 15,
+    lineHeight: 22,
+    fontFamily: "Inter_400Regular",
+  },
+
+  alertActions: {
+    marginTop: 22,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+
+  alertButton: {
+    minWidth: 82,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: RADIUS.control,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  alertButtonPrimary: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primary,
+  },
+
+  alertButtonSecondary: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.card,
+  },
+
+  alertButtonText: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+
+  alertButtonPrimaryText: {
+    color: "#FFFFFF",
+  },
+
+  alertButtonSecondaryText: {
+    color: COLORS.primary,
   },
 
   loadingContainer: {

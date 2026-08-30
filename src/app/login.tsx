@@ -26,7 +26,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { RADIUS } from "../theme";
 
-const AUTH_EMAIL_REDIRECT_URL = "snackmanager://auth/callback";
+const AUTH_EMAIL_REDIRECT_URL = "snackhub://auth/callback";
 
 type AuthMode = "login" | "register";
 
@@ -200,7 +200,7 @@ export default function LoginScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.card}>
-          <Text style={styles.title}>Snack Manager</Text>
+          <Text style={styles.title}>SnackHub</Text>
 
           <Text style={styles.subtitle}>
             Kelola perangkat dan transaksi dengan akun

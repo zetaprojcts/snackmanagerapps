@@ -26,30 +26,15 @@ import {
   downloadOwnAvatar,
   getOwnProfile,
 } from "../../features/auth/profileApi";
-import { getDevicesWithBalance } from "../../features/devices/api";
+import {
+  BRANDS,
+  getDeviceBrandImage,
+  getDevicesWithBalance,
+} from "../../features/devices/api";
 import { COLORS, RADIUS } from "../../theme";
 
-const BRAND_IMAGES: Record<string, any> = {
-  Samsung: require("../../../assets/devices/samsung.png"),
-  Oppo: require("../../../assets/devices/oppo.png"),
-  Vivo: require("../../../assets/devices/vivo.png"),
-  Xiaomi: require("../../../assets/devices/xiaomi.png"),
-  Realme: require("../../../assets/devices/realme.png"),
-  Infinix: require("../../../assets/devices/infinix.png"),
-};
-
-const DEFAULT_IMAGE = require("../../../assets/devices/default.png");
 
 // 1. DATA FILTER TERSTRUKTUR DENGAN KATEGORI DAN TYPE STRICT
-const BRANDS = [
-  "Samsung",
-  "Oppo",
-  "Vivo",
-  "Xiaomi",
-  "Realme",
-  "Infinix",
-].sort();
-
 type FilterItem = {
   type: "header" | "option";
   label: string;
@@ -142,10 +127,16 @@ export default function DevicesScreen() {
       result.sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0));
     }
 
-    // Terapkan Pencarian Teks
-    if (search) {
+    // Pencarian mencakup nama perangkat, email, nomor telepon, dan e-wallet.
+    const normalizedSearch = search.trim().toLowerCase();
+    if (normalizedSearch) {
       result = result.filter((item) =>
-        item.device_name?.toLowerCase().includes(search.toLowerCase()),
+        [item.device_name, item.email, item.phone_number, item.ewallet].some(
+          (value) =>
+            String(value ?? "")
+              .toLowerCase()
+              .includes(normalizedSearch),
+        ),
       );
     }
 
@@ -153,7 +144,7 @@ export default function DevicesScreen() {
   }, [devices, search, activeFilter]);
 
   const renderItem = ({ item, index }: any) => {
-    const imageSource = BRAND_IMAGES[item.brand] || DEFAULT_IMAGE;
+    const imageSource = getDeviceBrandImage(item.brand);
 
     return (
       <Animated.View entering={FadeInUp.delay(index * 50)}>
@@ -288,7 +279,7 @@ export default function DevicesScreen() {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Cari perangkat..."
+              placeholder="Cari nama, email, nomor, e-wallet..."
               placeholderTextColor={COLORS.textMuted}
               style={styles.searchInput}
             />

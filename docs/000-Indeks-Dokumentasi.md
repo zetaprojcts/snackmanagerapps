@@ -1,6 +1,6 @@
-# Indeks Dokumentasi Snack Manager
+# Indeks Dokumentasi SnackHub
 
-Dokumentasi ini adalah sumber acuan refactor Snack Manager dari aplikasi single-user menjadi multi-user. Seluruh implementasi harus dilakukan pada environment development terlebih dahulu. Database dan aplikasi production tidak boleh diubah sebelum seluruh gate pengujian dan persetujuan rollout terpenuhi.
+Dokumentasi ini adalah sumber acuan refactor SnackHub dari aplikasi single-user menjadi multi-user. Seluruh implementasi harus dilakukan pada environment development terlebih dahulu. Database dan aplikasi production tidak boleh diubah sebelum seluruh gate pengujian dan persetujuan rollout terpenuhi.
 
 ## Dokumen Utama
 

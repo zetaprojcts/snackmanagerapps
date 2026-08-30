@@ -1,8 +1,8 @@
-# Blueprint Multi-User Snack Manager
+# Blueprint Multi-User SnackHub
 
 ## Visi
 
-Snack Manager menjadi aplikasi pencatatan perangkat dan transaksi yang dapat digunakan banyak user tanpa mengubah pengalaman inti aplikasi. Setiap user hanya dapat melihat dan mengelola perangkat serta transaksi miliknya sendiri.
+SnackHub menjadi aplikasi pencatatan perangkat dan transaksi yang dapat digunakan banyak user tanpa mengubah pengalaman inti aplikasi. Setiap user hanya dapat melihat dan mengelola perangkat serta transaksi miliknya sendiri.
 
 ## Platform Target
 
