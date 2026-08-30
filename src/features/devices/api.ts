@@ -8,6 +8,7 @@ export type Device = {
   phone_number: string | null;
   email: string | null;
   ewallet: string | null;
+  login_via: "email" | "phone" | null;
   is_active: boolean;
   created_at: string;
 };
@@ -27,13 +28,63 @@ export type DeviceActivity = {
 };
 
 export const BRANDS = [
-  "Samsung",
+  "Asus",
+  "Google",
+  "Honor",
+  "Huawei",
+  "Infinix",
+  "iQOO",
+  "itel",
   "Oppo",
+  "Poco",
+  "Realme",
+  "Samsung",
+  "Tecno",
   "Vivo",
   "Xiaomi",
-  "Realme",
-  "Infinix",
-];
+].sort((a, b) =>
+  a.localeCompare(b, "id-ID", { sensitivity: "base" }),
+);
+
+type DeviceAssetContext = {
+  keys: () => string[];
+  (key: string): any;
+};
+
+const normalizeBrandAssetKey = (value?: string | null) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+
+// Expo Router enables Metro context modules. This bundles every supported image
+// currently present in assets/devices without requiring a source-code map.
+// @ts-expect-error Metro provides require.context in Expo projects.
+const DEVICE_ASSET_CONTEXT: DeviceAssetContext = require.context(
+  "../../../assets/devices",
+  false,
+  /\.(png|jpe?g|webp)$/i,
+);
+
+const DEVICE_BRAND_IMAGES = DEVICE_ASSET_CONTEXT.keys().reduce<
+  Record<string, any>
+>((images, assetPath) => {
+  const fileName = assetPath
+    .replace(/^\.\//, "")
+    .replace(/\.[^.]+$/, "");
+
+  images[normalizeBrandAssetKey(fileName)] =
+    DEVICE_ASSET_CONTEXT(assetPath);
+
+  return images;
+}, {});
+
+const DEFAULT_DEVICE_IMAGE =
+  DEVICE_BRAND_IMAGES[normalizeBrandAssetKey("default")];
+
+export const getDeviceBrandImage = (brand?: string | null) =>
+  DEVICE_BRAND_IMAGES[normalizeBrandAssetKey(brand)] ??
+  DEFAULT_DEVICE_IMAGE;
 
 const normalizeOptionalText = (value?: string | null) => {
   const normalized = value?.trim() ?? "";
@@ -173,6 +224,7 @@ export const addDevice = async (deviceData: {
   phone_number?: string;
   email?: string;
   ewallet?: string | null;
+  login_via?: "email" | "phone" | null;
   is_active: boolean;
 }) => {
   const { data, error } = await supabase
@@ -184,6 +236,7 @@ export const addDevice = async (deviceData: {
         phone_number: normalizeOptionalText(deviceData.phone_number),
         email: normalizeDeviceEmail(deviceData.email),
         ewallet: normalizeOptionalText(deviceData.ewallet),
+        login_via: deviceData.login_via ?? null,
         is_active: deviceData.is_active,
         status: deviceData.is_active ? "active" : "inactive",
       },
@@ -206,6 +259,7 @@ export const updateDevice = async (
     phone_number?: string;
     email?: string;
     ewallet?: string | null;
+    login_via?: "email" | "phone" | null;
     is_active: boolean;
   },
 ) => {
@@ -217,6 +271,7 @@ export const updateDevice = async (
       phone_number: normalizeOptionalText(deviceData.phone_number),
       email: normalizeDeviceEmail(deviceData.email),
       ewallet: normalizeOptionalText(deviceData.ewallet),
+      login_via: deviceData.login_via ?? null,
       is_active: deviceData.is_active,
       status: deviceData.is_active ? "active" : "inactive",
     })

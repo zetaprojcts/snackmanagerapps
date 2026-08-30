@@ -1,0 +1,23 @@
+Modified existing source/config files:
+- app.json
+- src/app/_layout.tsx
+- src/app/device-detail.tsx
+- src/app/edit-device.tsx
+- src/app/(tabs)/devices.tsx
+- src/app/login.tsx
+- src/components/bottom-sheet/AddDeviceSheet.tsx
+- src/components/bottom-sheet/AddIncomeSheet.tsx
+- src/components/bottom-sheet/AddPaymentSheet.tsx
+- src/features/devices/api.ts
+- src/features/payment/adminFee.ts
+- src/features/auth/profileApi.ts
+- docs/000-Indeks-Dokumentasi.md
+- docs/002-Blueprint.md
+- docs/005-Strategi-Environment-dan-Build.md
+- docs/009-Status-Proyek.md
+
+Database migration added:
+- supabase/migrations/20260830023000_016_device_login_via.sql
+
+Direct SQL helper:
+- RUN_IN_SUPABASE_SQL_EDITOR.sql

@@ -6,7 +6,7 @@ import {
   PASSWORD_REQUIREMENT_MESSAGE,
 } from "./passwordPolicy";
 
-const AUTH_EMAIL_REDIRECT_URL = "snackmanager://auth/callback";
+const AUTH_EMAIL_REDIRECT_URL = "snackhub://auth/callback";
 
 export type UserProfile = {
   id: string;

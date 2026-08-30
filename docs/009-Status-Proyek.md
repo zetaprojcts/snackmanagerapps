@@ -3,14 +3,14 @@
 **Version:** 2.0.0 (Production Schema Synchronized, Final Android QA Pending)<br>
 **Status:** LOCKED & ACTIVE<br>
 **Target Readers:** Developer dan Autonomous AI Development Agents<br>
-**Single Source of Truth (SSOT):** Status eksekusi, checklist, dan gate refactor multi-user Snack Manager<br>
+**Single Source of Truth (SSOT):** Status eksekusi, checklist, dan gate refactor multi-user SnackHub<br>
 **Last Updated:** 4 Agustus 2026
 
 ---
 
 ## BAB 1: Status Fase Global
 
-Pengembangan Snack Manager mempertahankan seluruh fungsi single-user yang sudah berjalan, lalu menambahkan ownership dan isolasi multi-user secara bertahap. Implementasi dilakukan pada development, direhearsal dari backup final, lalu disinkronkan ke production setelah approval eksplisit user pada 4 Agustus 2026.
+Pengembangan SnackHub mempertahankan seluruh fungsi single-user yang sudah berjalan, lalu menambahkan ownership dan isolasi multi-user secara bertahap. Implementasi dilakukan pada development, direhearsal dari backup final, lalu disinkronkan ke production setelah approval eksplisit user pada 4 Agustus 2026.
 
 [LOCKED] FASE 0: Audit dan Blueprint
 

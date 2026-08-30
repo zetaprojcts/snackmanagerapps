@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Snack Manager",
-    "slug": "snack-device-manager",
-    "version": "2.0.2",
+    "name": "SnackHub",
+    "slug": "snackhub",
+    "version": "2.0.14",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,15 +16,15 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "22"
+      "buildNumber": "34"
     },
     "android": {
-      "versionCode": 22,
+      "versionCode": 34,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FFFFFF"
       },
-      "package": "com.app.snackdevicemanager"
+      "package": "com.difaworks.snackhub"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -41,7 +41,7 @@
         }
       ]
     ],
-    "scheme": "snackmanager",
+    "scheme": "snackhub",
     "extra": {
       "router": {},
       "eas": {

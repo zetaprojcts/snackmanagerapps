@@ -5,7 +5,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit,
+  LockKeyhole,
   Mail,
+  Phone,
   Wallet,
 } from "lucide-react-native";
 import React, { useMemo, useState } from "react";
@@ -34,7 +36,10 @@ import EmptyState from "../components/ui/EmptyState";
 import AppDatePickerModal from "../components/ui/AppDatePickerModal";
 import { DeviceDetailSkeleton } from "../components/ui/Skeleton";
 import { useAuth } from "../features/auth/AuthProvider";
-import { getDeviceDetail } from "../features/devices/api";
+import {
+  getDeviceBrandImage,
+  getDeviceDetail,
+} from "../features/devices/api";
 import { formatLocalDate } from "../features/transactions/history";
 import { COLORS, RADIUS, SHADOW } from "../theme";
 
@@ -44,16 +49,6 @@ if (Platform.OS === "android") {
   }
 }
 
-const BRAND_IMAGES: Record<string, any> = {
-  Samsung: require("../../assets/devices/samsung.png"),
-  Oppo: require("../../assets/devices/oppo.png"),
-  Vivo: require("../../assets/devices/vivo.png"),
-  Xiaomi: require("../../assets/devices/xiaomi.png"),
-  Realme: require("../../assets/devices/realme.png"),
-  Infinix: require("../../assets/devices/infinix.png"),
-};
-
-const DEFAULT_IMAGE = require("../../assets/devices/default.png");
 const AnimatedTouchableOpacity =
   Animated.createAnimatedComponent(TouchableOpacity);
 
@@ -153,7 +148,7 @@ export default function DeviceDetail() {
   const totalIncome = data?.totalIncome ?? 0;
   const totalPayment = data?.totalPayment ?? 0;
   const balance = data?.balance ?? 0;
-  const imageSource = BRAND_IMAGES[device?.brand || ""] || DEFAULT_IMAGE;
+  const imageSource = getDeviceBrandImage(device?.brand);
 
   const animateLayout = () => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -457,9 +452,6 @@ export default function DeviceDetail() {
               />
               <View style={styles.deviceInfo}>
                 <Text style={styles.deviceName}>{device.device_name}</Text>
-                <Text style={styles.phoneNumber}>
-                  {device.phone_number || "-"}
-                </Text>
                 <View
                   style={[
                     styles.statusChip,
@@ -482,8 +474,22 @@ export default function DeviceDetail() {
               <Text style={styles.infoText}>{device.email || "-"}</Text>
             </View>
             <View style={styles.infoRow}>
+              <Phone size={16} color={COLORS.textMuted} />
+              <Text style={styles.infoText}>{device.phone_number || "-"}</Text>
+            </View>
+            <View style={styles.infoRow}>
               <Wallet size={16} color={COLORS.textMuted} />
               <Text style={styles.infoText}>{device.ewallet || "-"}</Text>
+            </View>
+            <View style={styles.infoRow}>
+              <LockKeyhole size={16} color={COLORS.textMuted} />
+              <Text style={styles.infoText}>
+                {device.login_via === "email"
+                  ? "Login via Email"
+                  : device.login_via === "phone"
+                    ? "Login via Nomor Telepon"
+                    : "-"}
+              </Text>
             </View>
           </Animated.View>
 
@@ -868,11 +874,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     color: COLORS.text,
-  },
-  phoneNumber: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    marginTop: 4,
   },
   statusChip: {
     alignSelf: "flex-start",

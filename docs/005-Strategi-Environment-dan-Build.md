@@ -43,7 +43,7 @@ Konfigurasi app dinamis harus membedakan minimal:
 
 | Properti Android | Development | Production |
 | --- | --- | --- |
-| App name | `Snack Manager Dev` | `Snack Manager` |
+| App name | `SnackHub Dev` | `SnackHub` |
 | Android package | Suffix `.dev` | Identifier production existing |
 | Scheme | Scheme development terpisah | Scheme production existing |
 | Visual marker | Badge/label development | Tidak ada |

@@ -301,8 +301,9 @@ export default function AddIncomeSheet({ visible, onClose }: Props) {
             value={form.device_id}
             placeholder="Pilih perangkat"
             mode="modal"
-            maxHeight={420}
+            maxHeight={300}
             inverted={false}
+            flatListProps={{ showsVerticalScrollIndicator: true }}
             onChange={(item) =>
               setForm({
                 ...form,

@@ -25,37 +25,15 @@ import EmptyState from "../components/ui/EmptyState";
 import { DeviceCardSkeleton } from "../components/ui/Skeleton";
 
 import { useAuth } from "../features/auth/AuthProvider";
-import { getDeviceById, updateDevice } from "../features/devices/api";
+import { BRANDS, getDeviceById, updateDevice } from "../features/devices/api";
 
 import { COLORS, RADIUS, SHADOW } from "../theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const BRAND_OPTIONS = [
-  {
-    label: "SAMSUNG",
-    value: "Samsung",
-  },
-  {
-    label: "OPPO",
-    value: "Oppo",
-  },
-  {
-    label: "VIVO",
-    value: "Vivo",
-  },
-  {
-    label: "XIAOMI",
-    value: "Xiaomi",
-  },
-  {
-    label: "REALME",
-    value: "Realme",
-  },
-  {
-    label: "INFINIX",
-    value: "Infinix",
-  },
-];
+const BRAND_OPTIONS = BRANDS.map((brand) => ({
+  label: brand.toUpperCase(),
+  value: brand,
+}));
 
 const EWALLET_OPTIONS = [
   {
@@ -78,6 +56,11 @@ const EWALLET_OPTIONS = [
     label: "SHOPEEPAY",
     value: "ShopeePay",
   },
+];
+
+const LOGIN_VIA_OPTIONS = [
+  { label: "EMAIL", value: "email" },
+  { label: "NOMOR TELEPON", value: "phone" },
 ];
 
 export default function EditDevice() {
@@ -104,6 +87,7 @@ export default function EditDevice() {
     phone_number: "",
     email: "",
     ewallet: "-",
+    login_via: "",
     is_active: true,
   });
 
@@ -134,6 +118,8 @@ export default function EditDevice() {
       email: currentDevice.email || "",
 
       ewallet: currentDevice.ewallet || "-",
+
+      login_via: currentDevice.login_via || "",
 
       is_active: currentDevice.is_active ?? true,
     });
@@ -198,6 +184,19 @@ export default function EditDevice() {
       return;
     }
 
+    if (form.login_via === "email" && !normalizedEmail) {
+      Alert.alert("Perhatian", "Isi email perangkat untuk menggunakan login via Email.");
+      return;
+    }
+
+    if (form.login_via === "phone" && !form.phone_number.trim()) {
+      Alert.alert(
+        "Perhatian",
+        "Isi nomor telepon perangkat untuk menggunakan login via Nomor Telepon.",
+      );
+      return;
+    }
+
     mutation.mutate({
       brand: form.brand.trim(),
 
@@ -208,6 +207,8 @@ export default function EditDevice() {
       email: normalizedEmail,
 
       ewallet: form.ewallet === "-" ? null : form.ewallet,
+
+      login_via: form.login_via || null,
 
       is_active: form.is_active,
     });
@@ -307,8 +308,12 @@ export default function EditDevice() {
             valueField="value"
             value={form.brand}
             mode="modal"
-            maxHeight={250}
+            maxHeight={300}
             inverted={false}
+            flatListProps={{
+              showsVerticalScrollIndicator: true,
+              nestedScrollEnabled: true,
+            }}
             onChange={(item) =>
               setForm({
                 ...form,
@@ -356,6 +361,29 @@ export default function EditDevice() {
               setForm({
                 ...form,
                 email: text,
+              })
+            }
+          />
+
+          <Text style={styles.label}>Login Via</Text>
+
+          <Dropdown
+            style={styles.dropdown}
+            containerStyle={styles.dropdownMenu}
+            placeholderStyle={styles.dropdownText}
+            selectedTextStyle={styles.dropdownText}
+            data={LOGIN_VIA_OPTIONS}
+            labelField="label"
+            valueField="value"
+            value={form.login_via || null}
+            placeholder="Pilih email / nomor telepon"
+            mode="modal"
+            maxHeight={220}
+            inverted={false}
+            onChange={(item) =>
+              setForm({
+                ...form,
+                login_via: item.value,
               })
             }
           />
