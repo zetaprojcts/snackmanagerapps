@@ -203,6 +203,7 @@ function AppNavigator() {
         <Stack.Screen name="income-detail" />
         <Stack.Screen name="payment-detail" />
         <Stack.Screen name="account" />
+        <Stack.Screen name="wallet-settings" />
 
         <Stack.Screen
           name="action-sheet-modal"
@@ -281,7 +282,7 @@ function CustomLaunchSplash({
         </View>
 
         <Text style={styles.versionText}>
-          v{Constants.expoConfig?.version ?? "2.0.14"}
+          v{Constants.expoConfig?.version ?? "2.2.0"}
         </Text>
       </View>
     </View>

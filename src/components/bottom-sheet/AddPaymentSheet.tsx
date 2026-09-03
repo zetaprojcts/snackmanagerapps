@@ -27,12 +27,11 @@ import { Calendar, Wallet, X } from "lucide-react-native";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { addPayment, updatePayment } from "../../features/payment/api";
-import {
-  getAdminFeeForWallet,
-  isSupportedWallet,
-} from "../../features/payment/adminFee";
-
 import { getDevices } from "../../features/devices/api";
+import {
+  findEwalletSetting,
+  getEwalletSettings,
+} from "../../features/ewallets/api";
 import { formatLocalDate } from "../../features/transactions/history";
 
 import { COLORS, RADIUS } from "../../theme";
@@ -76,6 +75,17 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
     enabled: Boolean(user),
   });
 
+  const {
+    data: ewalletSettings,
+    isLoading: walletsLoading,
+    isError: walletsError,
+    refetch: refetchWallets,
+  } = useQuery({
+    queryKey: ["tenant", user?.id, "ewallet-settings"],
+    queryFn: getEwalletSettings,
+    enabled: Boolean(user),
+  });
+
   const activeDevices = devices?.filter((item) => item.is_active) || [];
 
   const deviceOptions = activeDevices.map((device) => ({
@@ -91,11 +101,19 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
 
   const numericAmount = Number(form.amount) || 0;
 
-  const adminFee = getAdminFeeForWallet(selectedWallet);
-  const resolvedAdminFee = adminFee ?? 0;
+  const selectedWalletSetting = findEwalletSetting(
+    ewalletSettings,
+    selectedWallet,
+  );
+  const adminFeeConfigured = Boolean(selectedWalletSetting?.fee_configured);
+  const resolvedAdminFee = adminFeeConfigured
+    ? Number(selectedWalletSetting?.admin_fee ?? 0)
+    : 0;
 
   const netAmount =
-    numericAmount > resolvedAdminFee ? numericAmount - resolvedAdminFee : 0;
+    adminFeeConfigured && numericAmount > resolvedAdminFee
+      ? numericAmount - resolvedAdminFee
+      : 0;
 
   const formatDate = (date: Date) => formatLocalDate(date);
 
@@ -194,6 +212,18 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
     onClose();
   };
 
+  const openAdminFeeSettings = (walletName: string) => {
+    resetForm();
+    onClose();
+
+    setTimeout(() => {
+      router.push({
+        pathname: "/wallet-settings",
+        params: { wallet: walletName },
+      });
+    }, 300);
+  };
+
   const handleSave = () => {
     if (!form.device_id) {
       Alert.alert("Perhatian", "Pilih perangkat terlebih dahulu");
@@ -238,10 +268,55 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
       return;
     }
 
-    if (!isSupportedWallet(walletValue)) {
+    if (walletsLoading) {
       Alert.alert(
-        "E-Wallet Tidak Dikenali",
-        "Data E-Wallet perangkat tidak valid. Edit perangkat dan pilih E-Wallet dari daftar yang tersedia sebelum melakukan penarikan.",
+        "Pengaturan Belum Siap",
+        "Biaya admin sedang dimuat. Silakan coba kembali sebentar lagi.",
+      );
+      return;
+    }
+
+    if (walletsError) {
+      Alert.alert(
+        "Gagal Memuat Biaya Admin",
+        "Pengaturan biaya admin belum dapat dimuat. Coba lagi atau buka pengaturan biaya admin.",
+        [
+          { text: "Batal", style: "cancel" },
+          {
+            text: "Coba Lagi",
+            onPress: () => void refetchWallets(),
+          },
+        ],
+      );
+      return;
+    }
+
+    if (!selectedWalletSetting || !selectedWalletSetting.fee_configured) {
+      Alert.alert(
+        "Biaya Admin Belum Diatur",
+        `Biaya admin untuk ${walletValue} belum diatur. Silakan atur biaya admin terlebih dahulu.`,
+        [
+          { text: "Batal", style: "cancel" },
+          {
+            text: "Atur Biaya Admin",
+            onPress: () => openAdminFeeSettings(walletValue),
+          },
+        ],
+      );
+      return;
+    }
+
+    if (!selectedWalletSetting.is_active) {
+      Alert.alert(
+        "E-Wallet Nonaktif",
+        `${walletValue} sedang dinonaktifkan. Aktifkan kembali melalui pengaturan biaya admin sebelum melakukan penarikan.`,
+        [
+          { text: "Batal", style: "cancel" },
+          {
+            text: "Buka Pengaturan",
+            onPress: () => openAdminFeeSettings(walletValue),
+          },
+        ],
       );
       return;
     }
@@ -447,11 +522,17 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
                 style={[
                   styles.summaryValue,
                   {
-                    color: COLORS.danger,
+                    color: adminFeeConfigured
+                      ? COLORS.danger
+                      : COLORS.warning,
                   },
                 ]}
               >
-                - Rp {resolvedAdminFee.toLocaleString("id-ID")}
+                {selectedWallet === "-"
+                  ? "-"
+                  : adminFeeConfigured
+                    ? `- Rp ${resolvedAdminFee.toLocaleString("id-ID")}`
+                    : "Belum diatur"}
               </Text>
             </View>
 
@@ -461,7 +542,9 @@ export default function AddPaymentSheet({ visible, onClose }: Props) {
               <Text style={styles.totalLabel}>Total</Text>
 
               <Text style={styles.totalValue}>
-                Rp {netAmount.toLocaleString("id-ID")}
+                {adminFeeConfigured
+                  ? `Rp ${netAmount.toLocaleString("id-ID")}`
+                  : "-"}
               </Text>
             </View>
           </View>

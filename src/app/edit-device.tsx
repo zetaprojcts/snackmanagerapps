@@ -26,6 +26,7 @@ import { DeviceCardSkeleton } from "../components/ui/Skeleton";
 
 import { useAuth } from "../features/auth/AuthProvider";
 import { BRANDS, getDeviceById, updateDevice } from "../features/devices/api";
+import { getEwalletSettings } from "../features/ewallets/api";
 
 import { COLORS, RADIUS, SHADOW } from "../theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,29 +35,6 @@ const BRAND_OPTIONS = BRANDS.map((brand) => ({
   label: brand.toUpperCase(),
   value: brand,
 }));
-
-const EWALLET_OPTIONS = [
-  {
-    label: "-",
-    value: "-",
-  },
-  {
-    label: "DANA",
-    value: "Dana",
-  },
-  {
-    label: "OVO",
-    value: "OVO",
-  },
-  {
-    label: "GOPAY",
-    value: "GoPay",
-  },
-  {
-    label: "SHOPEEPAY",
-    value: "ShopeePay",
-  },
-];
 
 const LOGIN_VIA_OPTIONS = [
   { label: "EMAIL", value: "email" },
@@ -81,6 +59,16 @@ export default function EditDevice() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
 
+  const {
+    data: walletSettings,
+    isLoading: walletsLoading,
+    isError: walletsError,
+  } = useQuery({
+    queryKey: ["tenant", user?.id, "ewallet-settings"],
+    queryFn: getEwalletSettings,
+    enabled: Boolean(user),
+  });
+
   const [form, setForm] = useState({
     brand: "Samsung",
     device_name: "",
@@ -102,6 +90,21 @@ export default function EditDevice() {
     queryFn: () => getDeviceById(id as string),
     enabled: Boolean(user && id),
   });
+
+  const currentWalletName = currentDevice?.ewallet?.trim() || "";
+  const visibleWallets = (walletSettings ?? []).filter(
+    (wallet) =>
+      wallet.is_active ||
+      wallet.name.toLocaleLowerCase("id-ID") ===
+        currentWalletName.toLocaleLowerCase("id-ID"),
+  );
+  const ewalletOptions = [
+    { label: "-", value: "-" },
+    ...visibleWallets.map((wallet) => ({
+      label: `${wallet.name.toUpperCase()}${wallet.is_active ? "" : " (NONAKTIF)"}`,
+      value: wallet.name,
+    })),
+  ];
 
   useEffect(() => {
     if (!currentDevice) {
@@ -389,13 +392,19 @@ export default function EditDevice() {
           />
 
           <Text style={styles.label}>E-Wallet</Text>
+          {walletsError ? (
+            <Text style={styles.walletHint}>
+              Pengaturan E-Wallet belum dapat dimuat. Buka Profil → Biaya Admin.
+            </Text>
+          ) : null}
 
           <Dropdown
             style={styles.dropdown}
             containerStyle={styles.dropdownMenu}
             placeholderStyle={styles.dropdownText}
             selectedTextStyle={styles.dropdownText}
-            data={EWALLET_OPTIONS}
+            data={ewalletOptions}
+            disable={walletsLoading || walletsError}
             labelField="label"
             valueField="value"
             value={form.ewallet}
@@ -498,6 +507,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
     color: COLORS.text,
+  },
+
+  walletHint: {
+    marginBottom: 8,
+    color: COLORS.danger,
+    fontSize: 11,
   },
 
   dropdown: {

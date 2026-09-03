@@ -17,12 +17,13 @@ import BottomSheet, {
 
 import { Dropdown } from "react-native-element-dropdown";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { X } from "lucide-react-native";
 
 import { useAuth } from "../../features/auth/AuthProvider";
 import { addDevice, BRANDS } from "../../features/devices/api";
+import { getActiveEwalletSettings } from "../../features/ewallets/api";
 
 import { COLORS, RADIUS } from "../../theme";
 import SheetSaveFooter from "./SheetSaveFooter";
@@ -31,29 +32,6 @@ const BRAND_OPTIONS = BRANDS.map((brand) => ({
   label: brand.toUpperCase(),
   value: brand,
 }));
-
-const EWALLET_OPTIONS = [
-  {
-    label: "-",
-    value: "-",
-  },
-  {
-    label: "DANA",
-    value: "Dana",
-  },
-  {
-    label: "OVO",
-    value: "OVO",
-  },
-  {
-    label: "GOPAY",
-    value: "GoPay",
-  },
-  {
-    label: "SHOPEEPAY",
-    value: "ShopeePay",
-  },
-];
 
 const LOGIN_VIA_OPTIONS = [
   { label: "EMAIL", value: "email" },
@@ -68,6 +46,24 @@ type Props = {
 export default function AddDeviceSheet({ visible, onClose }: Props) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+
+  const {
+    data: walletSettings,
+    isLoading: walletsLoading,
+    isError: walletsError,
+  } = useQuery({
+    queryKey: ["tenant", user?.id, "ewallet-settings", "active"],
+    queryFn: getActiveEwalletSettings,
+    enabled: Boolean(user && visible),
+  });
+
+  const ewalletOptions = [
+    { label: "-", value: "-" },
+    ...(walletSettings ?? []).map((wallet) => ({
+      label: wallet.name.toUpperCase(),
+      value: wallet.name,
+    })),
+  ];
 
   const snapPoints = useMemo(() => ["86%"], []);
 
@@ -342,13 +338,19 @@ export default function AddDeviceSheet({ visible, onClose }: Props) {
           />
 
           <Text style={styles.label}>E-Wallet</Text>
+          {walletsError ? (
+            <Text style={styles.walletHint}>
+              Pengaturan E-Wallet belum dapat dimuat. Buka Profil → Biaya Admin.
+            </Text>
+          ) : null}
 
           <Dropdown
             style={styles.dropdown}
             containerStyle={styles.dropdownMenu}
             placeholderStyle={styles.dropdownText}
             selectedTextStyle={styles.dropdownText}
-            data={EWALLET_OPTIONS}
+            data={ewalletOptions}
+            disable={walletsLoading || walletsError}
             labelField="label"
             valueField="value"
             value={form.ewallet}
@@ -435,6 +437,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     paddingHorizontal: 16,
     color: COLORS.text,
+  },
+
+  walletHint: {
+    marginBottom: 8,
+    color: COLORS.danger,
+    fontSize: 11,
   },
 
   dropdown: {
