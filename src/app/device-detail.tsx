@@ -10,7 +10,7 @@ import {
   Phone,
   Wallet,
 } from "lucide-react-native";
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Image,
@@ -24,11 +24,14 @@ import {
   UIManager,
   View,
 } from "react-native";
-import { BarChart } from "react-native-gifted-charts";
+import { LineChart } from "react-native-gifted-charts";
 import Animated, {
-  FadeIn,
+  Easing,
   FadeInDown,
   FadeInUp,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -119,6 +122,23 @@ export default function DeviceDetail() {
   const [customEndDate, setCustomEndDate] = useState<Date>(new Date());
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
+  const [chartVisiblePoints, setChartVisiblePoints] = useState<7 | 14>(7);
+  const [selectedChartIndex, setSelectedChartIndex] = useState<number | null>(null);
+  const [chartViewportWidth, setChartViewportWidth] = useState(0);
+  const chartViewportSliderProgress = useSharedValue(0);
+  const chartViewportSliderStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: chartViewportSliderProgress.value * 40 }],
+  }));
+
+  useEffect(() => {
+    chartViewportSliderProgress.value = withTiming(
+      chartVisiblePoints === 14 ? 1 : 0,
+      {
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+      },
+    );
+  }, [chartVisiblePoints, chartViewportSliderProgress]);
 
   const periodRange = useMemo(
     () => getPeriodRange(periodFilter, customStartDate, customEndDate),
@@ -154,18 +174,6 @@ export default function DeviceDetail() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
   };
 
-  const rangeDays = useMemo(
-    () =>
-      Math.floor(
-        (periodRange.end.getTime() - periodRange.start.getTime()) /
-          (24 * 60 * 60 * 1000),
-      ) + 1,
-    [periodRange.end, periodRange.start],
-  );
-
-  const chartGranularity: "day" | "week" | "month" =
-    rangeDays <= 31 ? "day" : rangeDays <= 120 ? "week" : "month";
-
   const parseLocalDate = (value: string) => {
     const [year, month, day] = value.split("-").map(Number);
     return new Date(year, month - 1, day);
@@ -175,151 +183,76 @@ export default function DeviceDetail() {
     const result: {
       start: Date;
       end: Date;
-      label: string;
       income: number;
       payment: number;
     }[] = [];
 
-    const addBucket = (start: Date, end: Date, label: string) => {
+    const current = new Date(periodRange.start);
+    while (current <= periodRange.end) {
+      const date = new Date(current);
       let income = 0;
       let payment = 0;
 
       for (const item of dailyTotals) {
         const itemDate = parseLocalDate(item.trx_date);
-        if (itemDate >= start && itemDate <= end) {
+        if (itemDate.getTime() === date.getTime()) {
           income += Number(item.income_amount || 0);
           payment += Number(item.payment_amount || 0);
         }
       }
 
-      result.push({ start, end, label, income, payment });
-    };
-
-    if (chartGranularity === "day") {
-      const current = new Date(periodRange.start);
-      while (current <= periodRange.end) {
-        const date = new Date(current);
-        let label = date.getDate().toString();
-
-        if (periodFilter === "7days" || rangeDays <= 7) {
-          label = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"][
-            date.getDay()
-          ];
-        } else if (periodFilter === "custom") {
-          label = date.toLocaleDateString("id-ID", {
-            day: "numeric",
-            month: "short",
-          });
-        }
-
-        addBucket(date, date, label);
-        current.setDate(current.getDate() + 1);
-      }
-      return result;
-    }
-
-    if (chartGranularity === "week") {
-      let current = new Date(periodRange.start);
-      while (current <= periodRange.end) {
-        const bucketStart = new Date(current);
-        const bucketEnd = new Date(current);
-        bucketEnd.setDate(bucketEnd.getDate() + 6);
-        if (bucketEnd > periodRange.end) {
-          bucketEnd.setTime(periodRange.end.getTime());
-        }
-
-        const startLabel = bucketStart.toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-        });
-        const endLabel = bucketEnd.toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-        });
-        addBucket(bucketStart, bucketEnd, `${startLabel}–${endLabel}`);
-        current = new Date(bucketEnd);
-        current.setDate(current.getDate() + 1);
-      }
-      return result;
-    }
-
-    let monthCursor = new Date(
-      periodRange.start.getFullYear(),
-      periodRange.start.getMonth(),
-      1,
-    );
-    while (monthCursor <= periodRange.end) {
-      const bucketStart = new Date(
-        monthCursor.getFullYear(),
-        monthCursor.getMonth(),
-        monthCursor.getMonth() === periodRange.start.getMonth() &&
-        monthCursor.getFullYear() === periodRange.start.getFullYear()
-          ? periodRange.start.getDate()
-          : 1,
-      );
-      const naturalEnd = new Date(
-        monthCursor.getFullYear(),
-        monthCursor.getMonth() + 1,
-        0,
-      );
-      const bucketEnd = naturalEnd > periodRange.end
-        ? new Date(periodRange.end)
-        : naturalEnd;
-      const label = monthCursor.toLocaleDateString("id-ID", {
-        month: "short",
-        ...(periodRange.start.getFullYear() !== periodRange.end.getFullYear()
-          ? { year: "2-digit" as const }
-          : {}),
+      result.push({
+        start: date,
+        end: date,
+        income,
+        payment,
       });
-      addBucket(bucketStart, bucketEnd, label);
-      monthCursor = new Date(
-        monthCursor.getFullYear(),
-        monthCursor.getMonth() + 1,
-        1,
-      );
+      current.setDate(current.getDate() + 1);
     }
 
     return result;
-  }, [
-    chartGranularity,
-    dailyTotals,
-    periodFilter,
-    periodRange.end,
-    periodRange.start,
-    rangeDays,
-  ]);
+  }, [dailyTotals, periodRange.end, periodRange.start]);
 
-  const currentBarWidth = chartGranularity === "day" && rangeDays <= 7 ? 22 : 16;
-  const chartSpacing = chartGranularity === "day" && rangeDays <= 7 ? 20 : 14;
+  const chartData = chartBuckets.map((bucket) => {
+    const value = metricTab === "income" ? bucket.income : bucket.payment;
+    const day = bucket.start.getDate();
+    const month = bucket.start.getMonth() + 1;
+    const monthShort = bucket.start.toLocaleDateString("id-ID", {
+      month: "short",
+    });
 
-  // Gifted Charts renders the tooltip inside the chart's own horizontal bounds.
-  // Give the first/last bars a real horizontal gutter, then nudge only the
-  // first tooltip inward. The final bar is handled by
-  // leftShiftForLastIndexTooltip on <BarChart />.
-  const tooltipEdgeGutter = 58;
-  const tooltipEdgeShift = 34;
+    const label =
+      periodFilter === "7days"
+        ? `${day} ${monthShort}`
+        : periodFilter === "this_month" || periodFilter === "last_month"
+          ? `${day}`
+          : `${day}/${month}`;
 
-  const chartData = chartBuckets.map((bucket, index) => {
-    const totalValue = metricTab === "income" ? bucket.income : bucket.payment;
     return {
-      value: totalValue,
-      label: bucket.label,
-      frontColor:
-        totalValue === 0
-          ? "#E2E8F0"
-          : metricTab === "income"
-            ? COLORS.primary
-            : COLORS.warning,
-      // Positive values shift tooltips left; a negative value shifts right.
-      // Only the first bar needs the rightward correction.
-      leftShiftForTooltip: index === 0 ? -tooltipEdgeShift : undefined,
+      value,
+      label,
     };
   });
 
-  const chartWidth = Math.max(
-    285,
-    chartData.length * (currentBarWidth + chartSpacing) + tooltipEdgeGutter * 2,
+  const chartYAxisLabelWidth = 48;
+  const chartMeasuredWidth = chartViewportWidth > 0 ? chartViewportWidth : 320;
+  const chartPlotWidth = Math.max(220, chartMeasuredWidth - chartYAxisLabelWidth);
+  const chartInitialSpacing = 18;
+  const chartEndSpacing = 18;
+  const requestedVisiblePoints =
+    periodFilter === "7days" ? 7 : chartVisiblePoints;
+  const effectiveVisiblePoints = Math.max(
+    1,
+    Math.min(requestedVisiblePoints, Math.max(chartData.length, 1)),
   );
+  const chartPointSpacing =
+    effectiveVisiblePoints <= 1
+      ? chartPlotWidth - chartInitialSpacing - chartEndSpacing
+      : Math.max(
+          14,
+          (chartPlotWidth - chartInitialSpacing - chartEndSpacing) /
+            (effectiveVisiblePoints - 1),
+        );
 
   const maxDataValue = chartData.reduce(
     (max, item) => Math.max(max, item.value),
@@ -330,7 +263,7 @@ export default function DeviceDetail() {
     const roughStep = max / 5;
     const mag = Math.pow(10, Math.floor(Math.log10(roughStep)));
     const normalized = roughStep / mag;
-    let niceMultiplier =
+    const niceMultiplier =
       normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
     return niceMultiplier * mag;
   };
@@ -344,6 +277,47 @@ export default function DeviceDetail() {
     (yAxisStep * 4).toLocaleString("id-ID"),
     (yAxisStep * 5).toLocaleString("id-ID"),
   ];
+
+  const selectedChartBucket =
+    selectedChartIndex == null ? null : chartBuckets[selectedChartIndex] ?? null;
+  const selectedChartValue = selectedChartBucket
+    ? metricTab === "income"
+      ? selectedChartBucket.income
+      : selectedChartBucket.payment
+    : 0;
+
+  const formatChartBucketDate = (start: Date, end: Date) => {
+    if (start.getTime() === end.getTime()) {
+      return start.toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+    }
+
+    if (
+      start.getMonth() === end.getMonth() &&
+      start.getFullYear() === end.getFullYear()
+    ) {
+      return `${start.getDate()}–${end.getDate()} ${start.toLocaleDateString(
+        "id-ID",
+        { month: "long" },
+      )} ${start.getFullYear()}`;
+    }
+
+    return `${start.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+    })}–${end.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    })}`;
+  };
+
+  useEffect(() => {
+    setSelectedChartIndex(null);
+  }, [metricTab, periodEnd, periodFilter, periodStart]);
 
   const activities = useMemo(
     () =>
@@ -619,57 +593,147 @@ export default function DeviceDetail() {
             </ScrollView>
 
             <View style={styles.chartContainer}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chartScrollContent}
+              {periodFilter !== "7days" && (
+                <View style={styles.chartViewportToolbar}>
+                  <View style={styles.chartViewportOptions}>
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.chartViewportIndicator,
+                        chartViewportSliderStyle,
+                      ]}
+                    />
+                    {([7, 14] as const).map((option) => {
+                      const isActive = chartVisiblePoints === option;
+                      return (
+                        <TouchableOpacity
+                          key={option}
+                          accessibilityLabel={`Tampilkan ${option} titik data sekaligus`}
+                          accessibilityRole="button"
+                          activeOpacity={0.8}
+                          style={styles.chartViewportButton}
+                          onPress={() => {
+                            if (option === chartVisiblePoints) return;
+                            LayoutAnimation.configureNext(
+                              LayoutAnimation.Presets.easeInEaseOut,
+                            );
+                            setSelectedChartIndex(null);
+                            setChartVisiblePoints(option);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.chartViewportButtonText,
+                              isActive && styles.chartViewportButtonTextActive,
+                            ]}
+                          >
+                            {option}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              <View
+                style={[
+                  styles.chartInfoBar,
+                  !selectedChartBucket && styles.chartInfoBarHidden,
+                ]}
               >
-                <BarChart
-                  key={`chart-${metricTab}-${periodFilter}-${chartGranularity}-${chartData.length}`}
+                {selectedChartBucket && (
+                  <>
+                    <Text style={styles.chartInfoTitle} numberOfLines={1}>
+                      {metricTab === "income" ? "Pendapatan" : "Penarikan"}{" "}
+                      {formatChartBucketDate(
+                        selectedChartBucket.start,
+                        selectedChartBucket.end,
+                      )}
+                    </Text>
+                    <Text style={styles.chartInfoValue} numberOfLines={1}>
+                      {selectedChartValue.toLocaleString("id-ID")}
+                    </Text>
+                  </>
+                )}
+              </View>
+
+              <View
+                style={styles.chartCanvas}
+                onLayout={(event) => {
+                  const nextWidth = event.nativeEvent.layout.width;
+                  if (Math.abs(nextWidth - chartViewportWidth) > 1) {
+                    setChartViewportWidth(nextWidth);
+                  }
+                }}
+              >
+                <LineChart
+                  key={`chart-${metricTab}-${periodFilter}-${periodStart}-${periodEnd}-${chartData.length}`}
                   data={chartData}
-                  width={chartWidth}
+                  width={chartPlotWidth}
                   height={160}
-                  barWidth={currentBarWidth}
-                  spacing={chartSpacing}
-                  initialSpacing={tooltipEdgeGutter}
-                  endSpacing={tooltipEdgeGutter}
+                  spacing={chartPointSpacing}
+                  initialSpacing={chartInitialSpacing}
+                  endSpacing={chartEndSpacing}
                   noOfSections={5}
                   maxValue={chartMaxValue}
-                  yAxisExtraHeight={20}
+                  stepValue={yAxisStep}
                   yAxisLabelTexts={yAxisLabelTexts}
-                  yAxisLabelWidth={45}
+                  yAxisLabelWidth={chartYAxisLabelWidth}
                   yAxisThickness={0}
                   xAxisThickness={1}
-                  rulesLength={chartWidth}
-                  xAxisLength={chartWidth}
                   xAxisColor="#E2E8F0"
-                  isAnimated
-                  animationDuration={650}
-                  autoCenterTooltip
-                  leftShiftForLastIndexTooltip={tooltipEdgeShift}
-                  renderTooltip={(item: any) => {
-                    const value = Number(item?.value ?? 0);
-                    if (value <= 0) return null;
-
-                    return (
-                      <Animated.View
-                        entering={FadeIn.duration(160)}
-                        style={styles.floatingTooltip}
-                      >
-                        <Text style={styles.floatingTooltipText} numberOfLines={1}>
-                          Rp {value.toLocaleString("id-ID")}
-                        </Text>
-                      </Animated.View>
-                    );
+                  rulesType="dashed"
+                  rulesColor="#CBD5E1"
+                  rulesThickness={1}
+                  dashWidth={5}
+                  dashGap={5}
+                  areaChart
+                  color={COLORS.primary}
+                  thickness={2.5}
+                  startFillColor={COLORS.primary}
+                  endFillColor={COLORS.primary}
+                  startOpacity={0.16}
+                  endOpacity={0.025}
+                  dataPointsRadius={0}
+                  dataPointsColor={COLORS.primary}
+                  focusEnabled
+                  showDataPointOnFocus
+                  showStripOnFocus
+                  stripOverDataPoints={false}
+                  stripHeight={160}
+                  stripWidth={1}
+                  stripColor={COLORS.primary}
+                  stripOpacity={0.55}
+                  focusedDataPointShape="circular"
+                  focusedDataPointRadius={5.5}
+                  focusedDataPointColor={COLORS.primary}
+                  unFocusOnPressOut={false}
+                  onFocus={(_item: unknown, index: number) => {
+                    setSelectedChartIndex(index);
                   }}
+                  isAnimated
+                  animationDuration={620}
+                  animateOnDataChange
+                  onDataChangeAnimationDuration={420}
+                  showScrollIndicator={false}
+                  nestedScrollEnabled
+                  xAxisTextNumberOfLines={2}
+                  xAxisLabelsHeight={22}
                   xAxisLabelTextStyle={{
                     color: COLORS.textMuted,
-                    fontSize: 10,
+                    fontSize:
+                      periodFilter === "custom" && requestedVisiblePoints === 14
+                        ? 8
+                        : requestedVisiblePoints === 14
+                          ? 9
+                          : 10,
+                    lineHeight: 12,
                     textAlign: "center",
                   }}
                   yAxisTextStyle={{ color: COLORS.textMuted, fontSize: 11 }}
                 />
-              </ScrollView>
+              </View>
             </View>
           </Animated.View>
 
@@ -998,41 +1062,91 @@ const styles = StyleSheet.create({
   chartContainer: {
     backgroundColor: "#FFFFFF",
     borderRadius: RADIUS.card,
-    paddingLeft: 12,
-    paddingRight: 12,
-    paddingBottom: 20,
-    paddingTop: 18,
+    paddingHorizontal: 12,
+    paddingBottom: 18,
+    paddingTop: 12,
     marginHorizontal: 20,
     ...SHADOW.card,
   },
-  chartScrollContent: {
-    // Keep a small buffer for the native BarChart tooltip without
-    // creating a large empty area above the graph.
-    paddingTop: 18,
-    paddingRight: 12,
-  },
-  floatingTooltip: {
-    minWidth: 82,
-    maxWidth: 118,
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: RADIUS.control,
-    justifyContent: "center",
+  chartViewportToolbar: {
+    minHeight: 30,
+    flexDirection: "row",
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#F1F5F9",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginBottom: 8,
   },
-  floatingTooltipText: {
+  chartViewportOptions: {
+    position: "relative",
+    width: 84,
+    height: 32,
+    padding: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 16,
+    backgroundColor: COLORS.softBlue,
+    borderWidth: 1,
+    borderColor: "#C7D2FE",
+    overflow: "hidden",
+  },
+  chartViewportIndicator: {
+    position: "absolute",
+    left: 2,
+    top: 2,
+    width: 40,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: COLORS.primary,
+  },
+  chartViewportButton: {
+    flex: 1,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1,
+  },
+  chartViewportButtonText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: COLORS.primary,
+  },
+  chartViewportButtonTextActive: {
+    color: "#FFFFFF",
+  },
+  chartInfoBar: {
+    minHeight: 38,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "rgba(13, 71, 255, 0.10)",
+    borderWidth: 1,
+    borderColor: "rgba(13, 71, 255, 0.12)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  chartInfoBarHidden: {
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+  },
+  chartInfoTitle: {
+    flex: 1,
     color: COLORS.text,
     fontSize: 11,
+    fontWeight: "700",
+  },
+  chartInfoValue: {
+    color: COLORS.primary,
+    fontSize: 12,
     fontWeight: "800",
-    textAlign: "center",
+    textAlign: "right",
+  },
+  chartCanvas: {
+    width: "100%",
+    minHeight: 216,
+    overflow: "hidden",
   },
   activitySection: {
     marginHorizontal: 20,

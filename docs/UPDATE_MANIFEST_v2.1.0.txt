@@ -1,0 +1,26 @@
+SnackHub v2.1.0 Update Manifest
+===============================
+
+Modified
+--------
+- src/app/device-detail.tsx
+  Replaced BarChart with the agreed interactive LineChart/area chart behavior.
+- package.json
+  Version 2.1.0.
+- package-lock.json
+  Root package version metadata synchronized to 2.1.0.
+- app.json
+  Version 2.1.0, Android versionCode 35, iOS buildNumber 35.
+
+Added
+-----
+- docs/CHANGELOG_v2.1.0.md
+- docs/README_UPDATE_v2.1.0.txt
+- docs/UPDATE_MANIFEST_v2.1.0.txt
+
+Unchanged intentionally
+-----------------------
+- Existing chart period filter choices and date-picker flow.
+- Supabase schema, migrations, RLS, RPCs, and backend data model.
+- Device, transaction, account, navigation, and authentication behavior outside
+  of the chart presentation/interactions.
