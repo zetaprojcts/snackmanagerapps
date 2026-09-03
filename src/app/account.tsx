@@ -11,6 +11,7 @@ import { useRouter } from "expo-router";
 import {
   Camera,
   ChevronLeft,
+  ChevronRight,
   Clock3,
   Eye,
   EyeOff,
@@ -20,6 +21,7 @@ import {
   Pencil,
   ShieldCheck,
   UserRound,
+  WalletCards,
   X,
 } from "lucide-react-native";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -133,7 +135,7 @@ export default function AccountScreen() {
     [email, fullName],
   );
   const avatarUri = localAvatarUri ?? downloadedAvatarUri;
-  const appVersion = Constants.expoConfig?.version ?? "2.0.2";
+  const appVersion = Constants.expoConfig?.version ?? "2.2.0";
 
   const profileMutation = useMutation({
     mutationFn: (values: ProfileEditorValues) =>
@@ -429,6 +431,30 @@ export default function AccountScreen() {
             </View>
           </>
         )}
+
+        <View style={styles.sectionDivider} />
+
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionHeading}>
+            <WalletCards size={20} color={COLORS.primary} />
+            <Text style={styles.sectionTitle}>Pengaturan Penarikan</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          accessibilityLabel="Buka pengaturan biaya admin dan E-Wallet"
+          accessibilityRole="button"
+          activeOpacity={0.8}
+          onPress={() => router.push("/wallet-settings")}
+          style={styles.settingsRow}
+        >
+          <View style={styles.settingsCopy}>
+            <Text style={styles.settingsTitle}>Biaya Admin & E-Wallet</Text>
+            <Text style={styles.settingsSubtitle}>
+              Atur biaya admin, tambah metode baru, dan kelola status E-Wallet.
+            </Text>
+          </View>
+          <ChevronRight size={21} color={COLORS.textMuted} />
+        </TouchableOpacity>
 
         <View style={styles.accountFooter}>
           <TouchableOpacity
@@ -944,6 +970,30 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: COLORS.textMuted,
+  },
+  settingsRow: {
+    minHeight: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: RADIUS.control,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "#FFFFFF",
+  },
+  settingsCopy: { flex: 1 },
+  settingsTitle: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  settingsSubtitle: {
+    marginTop: 4,
+    color: COLORS.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
   },
   accountFooter: {
     marginTop: "auto",

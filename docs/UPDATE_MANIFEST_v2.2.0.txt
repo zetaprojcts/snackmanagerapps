@@ -1,0 +1,27 @@
+SnackHub v2.2.0 Update Manifest
+
+Added:
+- src/app/wallet-settings.tsx
+- src/features/ewallets/api.ts
+- supabase/migrations/20260903133000_017_dynamic_ewallet_admin_fee.sql
+- docs/CHANGELOG_v2.2.0.md
+- docs/README_UPDATE_v2.2.0.txt
+- docs/UPDATE_MANIFEST_v2.2.0.txt
+
+Updated:
+- src/app/_layout.tsx
+- src/app/account.tsx
+- src/app/edit-device.tsx
+- src/components/bottom-sheet/AddDeviceSheet.tsx
+- src/components/bottom-sheet/AddPaymentSheet.tsx
+- package.json
+- package-lock.json
+- app.json
+
+Removed:
+- src/features/payment/adminFee.ts (hardcoded admin-fee map)
+
+Version:
+- 2.2.0
+- Android versionCode 37
+- iOS buildNumber 37
